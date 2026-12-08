@@ -1,17 +1,18 @@
 "use client";
-import PaymentGate from "./PaymentGate";
 import { useCallback, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { render, defaults, TPL, Opts, TplKey } from "@/lib/render";
+import { renderExt, loadExtImage, ExtTpl } from "@/lib/renderExt";
+import PaymentGate from "./PaymentGate";
 
 type View = "home" | "pay" | "cap" | "edit" | "exp";
-const PAY_ON = process.env.NEXT_PUBLIC_PAYMENT_ENABLED === "true";
 const PAPER: Record<string, [number, number]> = { "2x6": [2, 6], "4x6": [4, 6], A4: [8.27, 11.69] };
 const SLIDERS: [keyof Opts, string, number, number][] = [["br", "Brightness", 60, 150], ["co", "Contrast", 60, 150], ["sa", "Saturation", 0, 200], ["wa", "Warmth", -100, 100], ["gap", "Jarak antar foto", 0, 60], ["bd", "Ukuran border", 0, 80]];
 const btn = "rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 font-semibold transition hover:border-violet-300 disabled:cursor-not-allowed disabled:opacity-40";
 const pri = "rounded-xl bg-violet-300 px-4 py-2.5 font-extrabold text-neutral-950 transition hover:brightness-110 disabled:opacity-40";
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const toBlob = (c: HTMLCanvasElement, type: string, q?: number) => new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("Gagal membuat gambar."))), type, q));
+const track = (e: string, tpl?: string) => { fetch("/api/track", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ e, tpl }), keepalive: true }).catch(() => {}); };
 
 export default function Photobooth() {
   const [view, setView] = useState<View>("home");
@@ -31,20 +32,32 @@ export default function Photobooth() {
   const [printOpen, setPrintOpen] = useState(false);
   const [paper, setPaper] = useState("4x6");
   const [land, setLand] = useState(false);
-  const vid = useRef<HTMLVideoElement>(null), stream = useRef<MediaStream | null>(null), cv = useRef<HTMLCanvasElement>(null), pimg = useRef<HTMLImageElement>(null);
+  // runtime settings (admin dashboard) with env fallback until the fetch returns
+  const [cfg, setCfg] = useState({ paymentEnabled: process.env.NEXT_PUBLIC_PAYMENT_ENABLED === "true", price: Number(process.env.NEXT_PUBLIC_PRICE || 0) });
+  const [exts, setExts] = useState<ExtTpl[]>([]);
+  const [ext, setExt] = useState<{ t: ExtTpl; img: HTMLImageElement } | null>(null);
+  const PAY_ON = cfg.paymentEnabled;
+  const vid = useRef<HTMLVideoElement>(null), stream = useRef<MediaStream | null>(null), cv = useRef<HTMLCanvasElement>(null);
   const pageStyle = useRef<HTMLStyleElement | null>(null);
 
   const used = useCallback(() => (o.tpl === "custom" ? photos.slice(0, Math.min(o.use, photos.length)) : photos), [o.tpl, o.use, photos]);
-  const final = (sc: number) => { const c = document.createElement("canvas"); render(c, sc, used(), o); return c; };
+  const paint = useCallback((c: HTMLCanvasElement, sc: number) => { if (ext) renderExt(c, sc, photos, o, ext.t, ext.img); else render(c, sc, used(), o); }, [ext, photos, o, used]);
+  const final = (sc: number) => { const c = document.createElement("canvas"); paint(c, sc); return c; };
+  const tplKey = ext ? "ext:" + ext.t.id : o.tpl;
   const flash3 = (t: string) => { setMsg(t); setTimeout(() => setMsg(""), 3500); };
+
+  useEffect(() => {
+    fetch("/api/settings", { cache: "no-store" }).then((r) => r.json()).then((s) => setCfg({ paymentEnabled: !!s.paymentEnabled, price: Number(s.price) || 0 })).catch(() => {});
+    fetch("/api/templates", { cache: "no-store" }).then((r) => r.json()).then((j) => setExts(j.templates || [])).catch(() => {});
+  }, []);
 
   const stopCam = () => { stream.current?.getTracks().forEach((t) => t.stop()); stream.current = null; setCamReady(false); };
   const openCam = useCallback(async (id?: string) => {
     stopCam(); setCamErr("");
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("Browser tidak mendukung kamera (butuh HTTPS).");
-      const s = await navigator.mediaDevices.getUserMedia({ video: { deviceId: id ? { exact: id } : undefined, facingMode: id ? undefined : "user", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
-      stream.current = s; if (vid.current) { vid.current.srcObject = s; await vid.current.play(); }
+      const s = await navigator.mediaDevices.getUserMedia({ video: { deviceId: id ? { exact: id } : undefined, facingMode: id ? undefined : "user", width: { ideal: 1920 }, height: { ideal: 1080 }, aspectRatio: { ideal: 16 / 9 } }, audio: false });
+      stream.current = s; if (vid.current) { vid.current.srcObject = s; await vid.current.play(); await wait(500); }
       setCams((await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput")); setCamReady(true);
     } catch (e) {
       const err = e as Error;
@@ -52,20 +65,22 @@ export default function Photobooth() {
     }
   }, []);
   useEffect(() => { if (view === "cap") openCam(); else stopCam(); return stopCam; }, [view, openCam]);
-  useEffect(() => { if (cv.current && photos.length && (view === "edit" || view === "exp")) render(cv.current, 0.6, used(), o); }, [view, photos, o, used]);
+  useEffect(() => { if (cv.current && photos.length && (view === "edit" || view === "exp")) paint(cv.current, 0.6); }, [view, photos, o, paint]);
 
-  const grab = () => { const v = vid.current!, c = document.createElement("canvas"); c.width = v.videoWidth; c.height = v.videoHeight; const x = c.getContext("2d")!; x.drawImage(v, 0, 0); return c; };
+  const grab = () => { const v = vid.current!, c = document.createElement("canvas"); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext("2d")!.drawImage(v, 0, 0); return c; };
   const shot = async () => { for (let k = 3; k > 0; k--) { setCount(k); await wait(1000); } setCount(0); setFlash(true); setTimeout(() => setFlash(false), 450); return grab(); };
   const capture = async () => { if (busy || !camReady) return; setBusy(true); try { let cur = photos.slice(); while (cur.length < n) { cur = [...cur, await shot()]; setPhotos(cur); await wait(600); } } finally { setBusy(false); } };
   const retake = async (i: number) => { if (busy || !camReady) return; setBusy(true); try { const c = await shot(); setPhotos((p) => p.map((x, k) => (k === i ? c : x))); } finally { setBusy(false); } };
 
   const set = <K extends keyof Opts>(k: K, v: Opts[K]) => setO((p) => ({ ...p, [k]: v }));
+  const pickExt = async (t: ExtTpl) => { try { const img = await loadExtImage(t); setExt({ t, img }); } catch { flash3("Template gagal dimuat."); } };
   const download = async (fmt: "png" | "jpg") => {
     try {
       let c = final(res);
       if (fmt === "jpg") { const d = document.createElement("canvas"); d.width = c.width; d.height = c.height; const x = d.getContext("2d")!; x.fillStyle = "#fff"; x.fillRect(0, 0, d.width, d.height); x.drawImage(c, 0, 0); c = d; }
       const blob = await toBlob(c, fmt === "png" ? "image/png" : "image/jpeg", 0.95);
       const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `flashframe-${Date.now()}.${fmt}`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      track(fmt, tplKey);
     } catch (e) { flash3("Download gagal: " + (e as Error).message); }
   };
   const makeQR = async () => {
@@ -76,18 +91,21 @@ export default function Photobooth() {
       const r = await fetch("/api/upload", { method: "POST", body: fd }), j = await r.json();
       if (!r.ok) throw new Error(j.error || "Upload gagal.");
       setQr({ url: j.url, img: await QRCode.toDataURL(j.url, { width: 320, margin: 2 }) });
+      track("qr", tplKey);
     } catch (e) { flash3("QR gagal: " + (e as Error).message); } finally { setQrBusy(false); }
   };
   const doPrint = () => {
     if (!pageStyle.current) { pageStyle.current = document.createElement("style"); document.head.append(pageStyle.current); }
     const sz = paper === "A4" ? "A4" : PAPER[paper].map((v) => v + "in").join(" ");
     pageStyle.current.textContent = `@page{size:${sz} ${land ? "landscape" : "portrait"};margin:0}`;
+    track("print", tplKey);
     setTimeout(() => window.print(), 100);
   };
   const [pw, ph] = land ? [PAPER[paper][1], PAPER[paper][0]] : PAPER[paper];
   const next = (v: View) => { setView(v); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const steps: [View, string][] = [["cap", "1 Capture"], ["edit", "2 Customize"], ["exp", "3 Export"]];
   const si = steps.findIndex(([k]) => k === view);
+  const sliders = ext ? SLIDERS.filter((s) => s[0] !== "gap" && s[0] !== "bd") : SLIDERS;
 
   return (
     <>
@@ -112,7 +130,8 @@ export default function Photobooth() {
           </section>
         )}
 
-        {view === "pay" && <PaymentGate onPaid={() => next("cap")} onBack={() => next("home")} />}
+        {view === "pay" && <PaymentGate price={cfg.price} onPaid={() => next("cap")} onBack={() => next("home")} />}
+
         {view === "cap" && (
           <section className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
             <div>
@@ -133,10 +152,10 @@ export default function Photobooth() {
             <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
               <b>Hasil foto ({photos.length}/{n})</b>
               <div className={`mt-3 grid gap-2 ${n === 3 ? "grid-cols-3" : "grid-cols-4"}`}>
-                {Array.from({ length: n }, (_, i) => <div key={i} className="relative aspect-[4/3] overflow-hidden rounded-lg border border-dashed border-white/20 bg-white/5">{photos[i] && <><ThumbCanvas src={photos[i]} /><button disabled={busy} onClick={() => retake(i)} className="absolute bottom-1 right-1 rounded-md bg-black/70 px-2 py-0.5 text-[11px]">Retake</button></>}</div>)}
+                {Array.from({ length: n }, (_, i) => <div key={i} className="relative aspect-video overflow-hidden rounded-lg border border-dashed border-white/20 bg-white/5">{photos[i] && <><ThumbCanvas src={photos[i]} /><button disabled={busy} onClick={() => retake(i)} className="absolute bottom-1 right-1 rounded-md bg-black/70 px-2 py-0.5 text-[11px]">Retake</button></>}</div>)}
               </div>
               <p className="my-4 text-sm text-neutral-400">Foto diproses di perangkat Anda sampai Anda memilih QR Code.</p>
-              <div className="flex gap-2"><button className={btn} disabled={busy || !photos.length} onClick={() => setPhotos([])}>Retake semua</button><button className={pri} disabled={photos.length < n} onClick={() => next("edit")}>Continue</button></div>
+              <div className="flex gap-2"><button className={btn} disabled={busy || !photos.length} onClick={() => setPhotos([])}>Retake semua</button><button className={pri} disabled={photos.length < n} onClick={() => { track("session"); next("edit"); }}>Continue</button></div>
             </div>
           </section>
         )}
@@ -147,14 +166,21 @@ export default function Photobooth() {
             {view === "edit" ? (
               <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
                 <b>Template</b>
-                <div className="mt-2 grid grid-cols-3 gap-2">{(Object.keys(TPL) as TplKey[]).map((k) => <button key={k} onClick={() => setO({ ...defaults(k), text: o.text, date: o.date, use: o.use })} className={`rounded-lg border px-1 py-2 text-xs ${o.tpl === k ? "border-violet-300 bg-violet-300/20 font-bold" : "border-white/15 bg-white/5"}`}>{TPL[k].n}</button>)}</div>
-                {o.tpl === "custom" && <div className="mt-3 flex flex-wrap gap-2">{[2, 3, 4].map((k) => <button key={k} disabled={k > photos.length} onClick={() => set("use", k)} className={`${btn} !px-3 !py-1.5 ${o.use === k ? "!bg-violet-300 !text-neutral-950" : ""}`}>{k} foto</button>)}{(["v", "h"] as const).map((k) => <button key={k} onClick={() => set("or", k)} className={`${btn} !px-3 !py-1.5 ${o.or === k ? "!bg-violet-300 !text-neutral-950" : ""}`}>{k === "v" ? "Vertikal" : "Horizontal"}</button>)}</div>}
+                <div className="mt-2 grid grid-cols-3 gap-2">{(Object.keys(TPL) as TplKey[]).map((k) => <button key={k} onClick={() => { setExt(null); setO({ ...defaults(k), text: o.text, date: o.date, use: o.use }); }} className={`rounded-lg border px-1 py-2 text-xs ${!ext && o.tpl === k ? "border-violet-300 bg-violet-300/20 font-bold" : "border-white/15 bg-white/5"}`}>{TPL[k].n}</button>)}</div>
+                {exts.length > 0 && <>
+                  <p className="mb-2 mt-4 text-xs uppercase tracking-widest text-neutral-400">Template khusus</p>
+                  <div className="grid grid-cols-3 gap-2">{exts.map((t) => <button key={t.id} onClick={() => pickExt(t)} className={`rounded-lg border px-1 py-2 text-xs ${ext?.t.id === t.id ? "border-violet-300 bg-violet-300/20 font-bold" : "border-white/15 bg-white/5"}`}>{t.name}</button>)}</div>
+                </>}
+                {ext && <p className="mt-3 rounded-lg bg-white/5 p-3 text-xs text-neutral-300">Template ini punya {ext.t.slots.length} jendela foto{photos.length !== ext.t.slots.length ? `, sedangkan Anda mengambil ${photos.length} foto.` : "."} Teks, tanggal, dan bingkai mengikuti desainnya.</p>}
+                {!ext && o.tpl === "custom" && <div className="mt-3 flex flex-wrap gap-2">{[2, 3, 4].map((k) => <button key={k} disabled={k > photos.length} onClick={() => set("use", k)} className={`${btn} !px-3 !py-1.5 ${o.use === k ? "!bg-violet-300 !text-neutral-950" : ""}`}>{k} foto</button>)}{(["v", "h"] as const).map((k) => <button key={k} onClick={() => set("or", k)} className={`${btn} !px-3 !py-1.5 ${o.or === k ? "!bg-violet-300 !text-neutral-950" : ""}`}>{k === "v" ? "Vertikal" : "Horizontal"}</button>)}</div>}
                 <label className="mt-4 block text-sm text-neutral-400">Filter
                   <select className="mt-1 w-full rounded-lg border border-white/15 bg-neutral-900 p-2 text-white" value={o.filter} onChange={(e) => set("filter", e.target.value)}>{[["none", "Normal"], ["bw", "Hitam putih"], ["sepia", "Sepia"], ["vivid", "Vivid"], ["soft", "Soft"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-                {SLIDERS.map(([k, l, mn, mx]) => <label key={k} className="mt-3 block text-sm text-neutral-400">{l} <span className="float-right text-white">{o[k] as number}</span><input type="range" min={mn} max={mx} value={o[k] as number} onChange={(e) => set(k, +e.target.value as never)} className="w-full accent-violet-300" /></label>)}
-                <label className="mt-3 flex items-center gap-3 text-sm text-neutral-400">Warna background <input type="color" value={o.bg} onChange={(e) => set("bg", e.target.value)} className="h-8 w-11 rounded border border-white/15 bg-transparent" /></label>
-                <label className="mt-3 block text-sm text-neutral-400">Teks<input type="text" maxLength={40} value={o.text} onChange={(e) => set("text", e.target.value)} placeholder="Contoh: Sarah & Dimas" className="mt-1 w-full rounded-lg border border-white/15 bg-white/5 p-2 text-white" /></label>
-                <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={o.date} onChange={(e) => set("date", e.target.checked)} /> Tampilkan tanggal</label>
+                {sliders.map(([k, l, mn, mx]) => <label key={k} className="mt-3 block text-sm text-neutral-400">{l} <span className="float-right text-white">{o[k] as number}</span><input type="range" min={mn} max={mx} value={o[k] as number} onChange={(e) => set(k, +e.target.value as never)} className="w-full accent-violet-300" /></label>)}
+                {!ext && <>
+                  <label className="mt-3 flex items-center gap-3 text-sm text-neutral-400">Warna background <input type="color" value={o.bg} onChange={(e) => set("bg", e.target.value)} className="h-8 w-11 rounded border border-white/15 bg-transparent" /></label>
+                  <label className="mt-3 block text-sm text-neutral-400">Teks<input type="text" maxLength={40} value={o.text} onChange={(e) => set("text", e.target.value)} placeholder="Contoh: Sarah & Dimas" className="mt-1 w-full rounded-lg border border-white/15 bg-white/5 p-2 text-white" /></label>
+                  <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={o.date} onChange={(e) => set("date", e.target.checked)} /> Tampilkan tanggal</label>
+                </>}
                 <div className="mt-5 flex gap-2"><button className={btn} onClick={() => next("cap")}>Kembali</button><button className={pri} onClick={() => next("exp")}>Lanjut ke Export</button></div>
               </div>
             ) : (
@@ -179,7 +205,7 @@ export default function Photobooth() {
               <select value={paper} onChange={(e) => setPaper(e.target.value)} className="rounded-xl border border-white/15 bg-neutral-900 px-3 py-2"><option value="2x6">2 x 6 inch</option><option value="4x6">4 x 6 inch</option><option value="A4">A4</option></select>
               {[false, true].map((l) => <button key={String(l)} onClick={() => setLand(l)} className={`${btn} ${land === l ? "!bg-violet-300 !text-neutral-950" : ""}`}>{l ? "Landscape" : "Portrait"}</button>)}
             </div>
-            <div className="mx-auto my-4 flex max-w-full items-center justify-center border border-white/20 bg-white" style={{ aspectRatio: `${pw}/${ph}`, height: 240 }}>{/* eslint-disable-next-line @next/next/no-img-element */}<img ref={pimg} alt="Print preview" src={final(1.5).toDataURL("image/png")} className="h-full w-full object-contain" /></div>
+            <div className="mx-auto my-4 flex max-w-full items-center justify-center border border-white/20 bg-white" style={{ aspectRatio: `${pw}/${ph}`, height: 240 }}>{/* eslint-disable-next-line @next/next/no-img-element */}<img alt="Print preview" src={final(1.5).toDataURL("image/png")} className="h-full w-full object-contain" /></div>
             <div className="flex justify-end gap-2"><button className={btn} onClick={() => setPrintOpen(false)}>Tutup</button><button className={pri} onClick={doPrint}>Print</button></div>
           </div>
         </div>
@@ -201,7 +227,7 @@ function TemplateRow() {
   const refs = useRef<(HTMLCanvasElement | null)[]>([]);
   useEffect(() => {
     document.fonts.ready.then(() => {
-      const ph = [0, 1, 2, 3].map((i) => { const c = document.createElement("canvas"); c.width = 600; c.height = 450; const x = c.getContext("2d")!, g = x.createLinearGradient(0, 0, 600, 450); g.addColorStop(0, ["#8b7fd6", "#d98fa5", "#6fa8b8", "#c9a46b"][i]); g.addColorStop(1, "#2b2b38"); x.fillStyle = g; x.fillRect(0, 0, 600, 450); x.fillStyle = "rgba(255,255,255,.35)"; x.beginPath(); x.arc(300, 190, 70, 0, 7); x.fill(); x.fillRect(190, 280, 220, 170); return c; });
+      const ph = [0, 1, 2, 3].map((i) => { const c = document.createElement("canvas"); c.width = 640; c.height = 360; const x = c.getContext("2d")!, g = x.createLinearGradient(0, 0, 640, 360); g.addColorStop(0, ["#8b7fd6", "#d98fa5", "#6fa8b8", "#c9a46b"][i]); g.addColorStop(1, "#2b2b38"); x.fillStyle = g; x.fillRect(0, 0, 640, 360); x.fillStyle = "rgba(255,255,255,.35)"; x.beginPath(); x.arc(320, 150, 60, 0, 7); x.fill(); x.fillRect(220, 230, 200, 130); return c; });
       (Object.keys(TPL) as TplKey[]).forEach((k, i) => { const c = refs.current[i]; if (c) render(c, 0.3, k === "custom" ? ph.slice(0, 3) : ph, { ...defaults(k), date: false, or: k === "custom" ? "h" : "v" }); });
     });
   }, []);

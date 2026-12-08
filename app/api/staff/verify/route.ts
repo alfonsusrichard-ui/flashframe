@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { timingSafeEqual } from "crypto";
+import { bump, getSettings } from "@/lib/redis";
 
 export const runtime = "nodejs";
 
@@ -13,5 +14,9 @@ export async function POST(req: Request) {
     await new Promise((r) => setTimeout(r, 800)); // slow down guessing
     return NextResponse.json({ error: "PIN salah." }, { status: 401 });
   }
+  const method = body.method === "qris" ? "qris" : "tunai";
+  const { price } = await getSettings();
+  await bump(method);
+  if (price > 0) await bump("revenue", price);
   return NextResponse.json({ ok: true });
 }

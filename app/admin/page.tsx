@@ -1,0 +1,190 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { TPL, TplKey } from "@/lib/render";
+import { chromaKey, detectSlots, fit } from "@/lib/slots";
+
+type Day = { date: string } & Record<string, number | string>;
+type Stats = { connected: boolean; days?: Day[]; tpl?: Record<string, number> };
+type Meta = { id: string; name: string; w: number; h: number; slots: number[][]; enabled: boolean };
+
+const card = "rounded-2xl border border-white/10 bg-white/5 p-5";
+const btn = "rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-semibold transition hover:border-violet-300 disabled:cursor-not-allowed disabled:opacity-40";
+const pri = "rounded-xl bg-violet-300 px-4 py-2.5 text-sm font-extrabold text-neutral-950 transition hover:brightness-110 disabled:opacity-40";
+const input = "w-full rounded-lg border border-white/15 bg-white/5 p-2.5 text-white";
+const rp = (n: number) => "Rp " + (n || 0).toLocaleString("id-ID");
+
+async function api(url: string, init?: RequestInit) {
+  const r = await fetch(url, init), j = await r.json().catch(() => ({}));
+  if (r.status === 401) throw new Error("401");
+  if (!r.ok) throw new Error(j.error || "Permintaan gagal.");
+  return j;
+}
+
+export default function Admin() {
+  const [authed, setAuthed] = useState<boolean | null>(null);
+  const [pw, setPw] = useState("");
+  const [err, setErr] = useState("");
+  const [tab, setTab] = useState<"stat" | "set" | "tpl">("stat");
+  const [days, setDays] = useState(7);
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [tpls, setTpls] = useState<Meta[]>([]);
+  const [cfg, setCfg] = useState({ paymentEnabled: false, price: 0 });
+  const [priceStr, setPriceStr] = useState("0");
+  const [msg, setMsg] = useState("");
+  const toast = (t: string) => { setMsg(t); setTimeout(() => setMsg(""), 3500); };
+
+  const load = useCallback(async () => {
+    try {
+      const [s, t] = await Promise.all([api(`/api/admin/stats?days=${days}`), api("/api/admin/templates")]);
+      setStats(s); setTpls(t.templates || []); setAuthed(true);
+    } catch (e) { if ((e as Error).message === "401") { setAuthed(false); return; } setAuthed(true); toast((e as Error).message); }
+    const c = await fetch("/api/settings", { cache: "no-store" }).then((r) => r.json()).catch(() => null);
+    if (c) { setCfg(c); setPriceStr(String(c.price)); }
+  }, [days]);
+  useEffect(() => { load(); }, [load]);
+
+  const login = async () => {
+    setErr("");
+    try { await api("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: pw }) }); setPw(""); await load(); }
+    catch (e) { setErr((e as Error).message === "401" ? "Password salah." : (e as Error).message); }
+  };
+  const logout = async () => { await fetch("/api/admin/login", { method: "DELETE" }); setAuthed(false); };
+  const saveCfg = async (next: { paymentEnabled: boolean; price: number }) => {
+    try { await api("/api/admin/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(next) }); setCfg(next); toast("Pengaturan disimpan."); }
+    catch (e) { toast((e as Error).message); }
+  };
+
+  const sum = (k: string) => (stats?.days || []).reduce((a, d) => a + (Number(d[k]) || 0), 0);
+  const nameOf = (k: string) => (k.startsWith("ext:") ? tpls.find((t) => "ext:" + t.id === k)?.name ?? k : TPL[k as TplKey]?.n ?? k);
+
+  if (authed === null) return <main className="p-10 text-neutral-400">Memuat…</main>;
+  if (!authed) return (
+    <main className="mx-auto max-w-sm px-5 py-24 text-center">
+      <h1 className="text-2xl font-extrabold">FlashFrame Admin</h1>
+      <p className="mt-1 text-sm text-neutral-400">by Cineflamma</p>
+      <input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === "Enter" && login()} placeholder="Password admin" className={input + " mt-6 text-center"} />
+      {err && <p className="mt-2 text-sm text-red-300">{err}</p>}
+      <button className={pri + " mt-4 w-full"} disabled={!pw} onClick={login}>Masuk</button>
+    </main>
+  );
+
+  return (
+    <main className="mx-auto max-w-5xl px-5 py-8">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div><h1 className="text-2xl font-extrabold">Dashboard Admin</h1><p className="text-sm text-neutral-400">FlashFrame by Cineflamma</p></div>
+        <div className="flex gap-2"><a href="/" className={btn}>Lihat situs</a><button className={btn} onClick={logout}>Keluar</button></div>
+      </header>
+      <nav className="mt-6 flex gap-2">{([["stat", "Statistik"], ["set", "Pengaturan"], ["tpl", "Template"]] as const).map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={`${btn} ${tab === k ? "!border-transparent !bg-violet-300 !text-neutral-950" : ""}`}>{l}</button>)}</nav>
+
+      {tab === "stat" && (
+        <section className="mt-6 space-y-5">
+          {stats && !stats.connected && <div className={card + " text-sm text-amber-200"}>Redis belum terhubung, jadi statistik tidak tersimpan. Sambungkan Upstash Redis lewat Vercel Marketplace lalu redeploy.</div>}
+          <div className="flex gap-2">{[7, 30].map((d) => <button key={d} onClick={() => setDays(d)} className={`${btn} ${days === d ? "!bg-violet-300 !text-neutral-950" : ""}`}>{d} hari</button>)}</div>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            {[["Sesi foto", sum("session")], ["Pendapatan", rp(sum("revenue"))], ["Bayar QRIS", sum("qris")], ["Bayar tunai", sum("tunai")], ["Download PNG", sum("png")], ["Download JPG", sum("jpg")], ["Cetak", sum("print")], ["QR dibuat", sum("qr")]].map(([l, v]) => <div key={l} className={card}><p className="text-xs uppercase tracking-widest text-neutral-400">{l}</p><p className="mt-2 text-2xl font-extrabold">{v}</p></div>)}
+          </div>
+          <div className={card + " overflow-x-auto"}>
+            <b>Per hari (WIB)</b>
+            <table className="mt-3 w-full min-w-[520px] text-left text-sm"><thead className="text-neutral-400"><tr>{["Tanggal", "Sesi", "QRIS", "Tunai", "Pendapatan", "PNG", "JPG", "Cetak", "QR"].map((h) => <th key={h} className="py-1 pr-3 font-medium">{h}</th>)}</tr></thead>
+              <tbody>{(stats?.days || []).map((d) => <tr key={d.date} className="border-t border-white/10"><td className="py-1.5 pr-3">{d.date}</td>{["session", "qris", "tunai"].map((k) => <td key={k} className="pr-3">{Number(d[k]) || 0}</td>)}<td className="pr-3">{rp(Number(d.revenue) || 0)}</td>{["png", "jpg", "print", "qr"].map((k) => <td key={k} className="pr-3">{Number(d[k]) || 0}</td>)}</tr>)}</tbody></table>
+          </div>
+          <div className={card}>
+            <b>Template terpopuler (jumlah ekspor, semua waktu)</b>
+            <ul className="mt-3 space-y-1.5 text-sm">{Object.entries(stats?.tpl || {}).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, v]) => <li key={k} className="flex justify-between border-t border-white/10 pt-1.5"><span>{nameOf(k)}</span><span className="text-neutral-300">{v}</span></li>)}</ul>
+            {!Object.keys(stats?.tpl || {}).length && <p className="mt-2 text-sm text-neutral-400">Belum ada data.</p>}
+          </div>
+        </section>
+      )}
+
+      {tab === "set" && (
+        <section className={card + " mt-6 max-w-lg"}>
+          <b>Pembayaran</b>
+          <label className="mt-4 flex items-center gap-3"><input type="checkbox" className="h-5 w-5" checked={cfg.paymentEnabled} onChange={(e) => saveCfg({ ...cfg, paymentEnabled: e.target.checked })} /> <span>Wajib bayar sebelum foto ({cfg.paymentEnabled ? "aktif" : "nonaktif"})</span></label>
+          <label className="mt-5 block text-sm text-neutral-400">Harga per sesi (Rp)
+            <input className={input + " mt-1"} inputMode="numeric" value={priceStr} onChange={(e) => setPriceStr(e.target.value.replace(/\D/g, ""))} /></label>
+          <button className={pri + " mt-4"} onClick={() => saveCfg({ ...cfg, price: Number(priceStr) || 0 })}>Simpan harga</button>
+          <p className="mt-4 text-xs text-neutral-400">Perubahan berlaku untuk sesi berikutnya setelah halaman photobooth dimuat ulang. PIN petugas diatur lewat variabel STAFF_PIN di Vercel.</p>
+        </section>
+      )}
+
+      {tab === "tpl" && (
+        <section className="mt-6 space-y-5">
+          <Uploader onSaved={() => { toast("Template ditambahkan."); load(); }} onError={toast} />
+          <div className={card}>
+            <b>Template khusus ({tpls.length})</b>
+            {!tpls.length && <p className="mt-2 text-sm text-neutral-400">Belum ada template dari Canva.</p>}
+            <ul className="mt-3 space-y-2">{tpls.map((t) => (
+              <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2">
+                <span>{t.name} <span className="text-xs text-neutral-400">· {t.slots.length} jendela · {t.w}x{t.h}px</span></span>
+                <span className="flex gap-2">
+                  <button className={btn} onClick={() => api("/api/admin/templates", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: t.id, enabled: !t.enabled }) }).then(load).catch((e) => toast(e.message))}>{t.enabled ? "Nonaktifkan" : "Aktifkan"}</button>
+                  <button className={btn} onClick={() => confirm(`Hapus template "${t.name}"?`) && api(`/api/admin/templates?id=${t.id}`, { method: "DELETE" }).then(load).catch((e) => toast(e.message))}>Hapus</button>
+                </span>
+              </li>))}</ul>
+          </div>
+        </section>
+      )}
+      {msg && <div className="fixed bottom-5 left-1/2 z-30 -translate-x-1/2 rounded-xl bg-white px-4 py-2.5 text-sm text-neutral-950">{msg}</div>}
+    </main>
+  );
+}
+
+function Uploader({ onSaved, onError }: { onSaved: () => void; onError: (m: string) => void }) {
+  const [img, setImg] = useState<HTMLImageElement | null>(null);
+  const [useKey, setUseKey] = useState(true);
+  const [key, setKey] = useState("#ff00ff");
+  const [tol, setTol] = useState(70);
+  const [name, setName] = useState("");
+  const [out, setOut] = useState<{ c: HTMLCanvasElement; slots: number[][] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const pv = useRef<HTMLCanvasElement>(null);
+
+  const onFile = (f?: File) => { if (!f) return; const im = new Image(); im.onload = () => setImg(im); im.onerror = () => onError("File gambar tidak bisa dibaca."); im.src = URL.createObjectURL(f); if (!name) setName(f.name.replace(/\.[^.]+$/, "").slice(0, 40)); };
+
+  useEffect(() => {
+    if (!img) return;
+    const t = setTimeout(() => { const c = fit(chromaKey(img, useKey ? key : "", tol)); setOut({ c, slots: detectSlots(c) }); }, 150);
+    return () => clearTimeout(t);
+  }, [img, useKey, key, tol]);
+
+  useEffect(() => {
+    if (!out || !pv.current) return;
+    const s = 260 / out.c.width, c = pv.current; c.width = 260; c.height = Math.round(out.c.height * s);
+    const x = c.getContext("2d")!; x.clearRect(0, 0, c.width, c.height); x.fillStyle = "#3b82f6"; out.slots.forEach(([a, b, w, h]) => x.fillRect(a * c.width, b * c.height, w * c.width, h * c.height));
+    x.drawImage(out.c, 0, 0, c.width, c.height);
+    x.fillStyle = "#fff"; x.strokeStyle = "#000"; x.font = "bold 16px sans-serif"; x.textAlign = "center";
+    out.slots.forEach(([a, b, w, h], i) => { const cx = (a + w / 2) * c.width, cy = (b + h / 2) * c.height + 6; x.lineWidth = 3; x.strokeText(String(i + 1), cx, cy); x.fillText(String(i + 1), cx, cy); });
+  }, [out]);
+
+  const save = async () => {
+    if (!out || !name.trim()) return;
+    setBusy(true);
+    try {
+      const blob = await new Promise<Blob>((ok, no) => out.c.toBlob((b) => (b ? ok(b) : no(new Error("Gagal membuat PNG."))), "image/png"));
+      if (blob.size > 4 * 1024 * 1024) throw new Error("PNG hasil olahan lebih dari 4 MB. Perkecil ukuran desain di Canva.");
+      const fd = new FormData(); fd.append("file", blob, "template.png"); fd.append("name", name.trim()); fd.append("w", String(out.c.width)); fd.append("h", String(out.c.height)); fd.append("slots", JSON.stringify(out.slots));
+      await api("/api/admin/templates", { method: "POST", body: fd });
+      setImg(null); setOut(null); setName(""); onSaved();
+    } catch (e) { onError((e as Error).message); } finally { setBusy(false); }
+  };
+
+  return (
+    <div className={card}>
+      <b>Tambah template dari Canva</b>
+      <p className="mt-1 text-sm text-neutral-400">Di Canva, isi tiap jendela foto dengan warna solid magenta (#FF00FF), lalu unduh sebagai PNG. Jendela dideteksi otomatis.</p>
+      <input type="file" accept="image/png" className="mt-4 block text-sm" onChange={(e) => onFile(e.target.files?.[0])} />
+      {img && (
+        <div className="mt-4 grid gap-5 md:grid-cols-[280px_1fr]">
+          <canvas ref={pv} className="rounded border border-white/10 bg-[repeating-conic-gradient(#222_0_25%,#333_0_50%)] [background-size:16px_16px]" />
+          <div>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={useKey} onChange={(e) => setUseKey(e.target.checked)} /> Jendela berwarna solid (hapus warna ini)</label>
+            {useKey && <div className="mt-3 flex items-center gap-3 text-sm text-neutral-400">Warna <input type="color" value={key} onChange={(e) => setKey(e.target.value)} className="h-8 w-11 rounded border border-white/15 bg-transparent" /> Toleransi <input type="range" min={10} max={160} value={tol} onChange={(e) => setTol(+e.target.value)} className="accent-violet-300" /> {tol}</div>}
+            <p className={`mt-3 text-sm ${out && out.slots.length ? "text-emerald-300" : "text-amber-200"}`}>{out ? (out.slots.length ? `${out.slots.length} jendela foto terdeteksi (angka biru di pratinjau).` : "Belum ada jendela terdeteksi. Cek warna dan toleransi.") : "Memproses…"}</p>
+            <label className="mt-4 block text-sm text-neutral-400">Nama template<input className={input + " mt-1"} maxLength={40} value={name} onChange={(e) => setName(e.target.value)} /></label>
+            <button className={pri + " mt-4"} disabled={busy || !out || !out.slots.length || !name.trim()} onClick={save}>{busy ? "Menyimpan…" : "Simpan template"}</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,14 +1,13 @@
 "use client";
 import { useState } from "react";
 
-const PRICE = process.env.NEXT_PUBLIC_PRICE || "";
-const rupiah = (v: string) => (v ? "Rp " + Number(v).toLocaleString("id-ID") : "");
+const rupiah = (v: number) => (v > 0 ? "Rp " + v.toLocaleString("id-ID") : "");
 const btn = "rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 font-semibold transition hover:border-violet-300 disabled:cursor-not-allowed disabled:opacity-40";
 const pri = "rounded-xl bg-violet-300 px-4 py-2.5 font-extrabold text-neutral-950 transition hover:brightness-110 disabled:opacity-40";
 
 type Method = "qris" | "tunai";
 
-export default function PaymentGate({ onPaid, onBack }: { onPaid: (m: Method) => void; onBack: () => void }) {
+export default function PaymentGate({ price, onPaid, onBack }: { price: number; onPaid: (m: Method) => void; onBack: () => void }) {
   const [method, setMethod] = useState<Method | null>(null);
   const [pin, setPin] = useState("");
   const [err, setErr] = useState("");
@@ -18,7 +17,7 @@ export default function PaymentGate({ onPaid, onBack }: { onPaid: (m: Method) =>
     if (!method || !pin) return;
     setBusy(true); setErr("");
     try {
-      const r = await fetch("/api/staff/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin }) });
+      const r = await fetch("/api/staff/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin, method }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || "Verifikasi gagal.");
       onPaid(method);
@@ -30,7 +29,7 @@ export default function PaymentGate({ onPaid, onBack }: { onPaid: (m: Method) =>
   return (
     <section className="mx-auto max-w-md py-10 text-center">
       <h2 className="text-3xl font-extrabold tracking-tight">Pembayaran</h2>
-      {PRICE && <p className="mt-2 text-5xl font-extrabold text-violet-300">{rupiah(PRICE)}</p>}
+      {price > 0 && <p className="mt-2 text-5xl font-extrabold text-violet-300">{rupiah(price)}</p>}
       <p className="mt-2 text-neutral-400">Pilih cara bayar, lalu minta petugas mengonfirmasi.</p>
 
       <div className="mt-6 grid grid-cols-2 gap-3">
@@ -43,12 +42,12 @@ export default function PaymentGate({ onPaid, onBack }: { onPaid: (m: Method) =>
         <div className="mt-6 rounded-2xl border border-white/10 bg-white/5 p-5">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/qris.png" alt="QRIS" className="mx-auto w-full max-w-xs rounded-xl bg-white p-2" />
-          <p className="mt-3 text-sm text-neutral-300">Scan dengan aplikasi bank atau e-wallet{PRICE ? ` dan bayar ${rupiah(PRICE)}` : ""}. Tunjukkan bukti pembayaran ke petugas.</p>
+          <p className="mt-3 text-sm text-neutral-300">Scan dengan aplikasi bank atau e-wallet{price > 0 ? ` dan bayar ${rupiah(price)}` : ""}. Tunjukkan bukti pembayaran ke petugas.</p>
         </div>
       )}
       {method === "tunai" && (
         <div className="mt-6 rounded-2xl border border-white/10 bg-white/5 p-5 text-neutral-300">
-          Serahkan pembayaran tunai{PRICE ? ` ${rupiah(PRICE)}` : ""} kepada petugas.
+          Serahkan pembayaran tunai{price > 0 ? ` ${rupiah(price)}` : ""} kepada petugas.
         </div>
       )}
 
