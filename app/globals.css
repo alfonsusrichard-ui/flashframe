@@ -1,4 +1,18 @@
 @import "tailwindcss";
-body { background: radial-gradient(900px 500px at 80% -10%, rgba(184,164,255,.18), transparent), #0a0a0b; color: #f4f4f6; font-family: "Plus Jakarta Sans", Inter, system-ui, sans-serif; }
+
+body { background: radial-gradient(900px 500px at 80% -10%, var(--ff-glow, rgba(184,164,255,.18)), transparent), var(--ff-bg, #0a0a0b); color: #f4f4f6; font-family: "Plus Jakarta Sans", Inter, system-ui, sans-serif; }
+
+/* Themes: they override the Tailwind color variables, so every violet / neutral-950 class follows the theme. */
+html[data-theme="klasik"] { --color-violet-300: #ff7b7b; --color-neutral-950: #0b2016; --color-neutral-900: #12301f; --ff-bg: #0b2016; --ff-glow: rgba(220,38,38,.32); }
+html[data-theme="salju"]  { --color-violet-300: #9ad7ff; --color-neutral-950: #091426; --color-neutral-900: #10213d; --ff-bg: #091426; --ff-glow: rgba(96,165,250,.30); }
+html[data-theme="candy"]  { --color-violet-300: #ff9fb8; --color-neutral-950: #2b0a12; --color-neutral-900: #3d1019; --ff-bg: #2b0a12; --ff-glow: rgba(244,114,182,.30); }
+html[data-theme="emas"]   { --color-violet-300: #f2c94c; --color-neutral-950: #100d05; --color-neutral-900: #1c1708; --ff-bg: #100d05; --ff-glow: rgba(234,179,8,.24); }
+
+/* Falling snow */
+.ff-snow { position: fixed; inset: 0; pointer-events: none; z-index: 5; overflow: hidden; }
+.ff-snow i { position: absolute; top: -12px; left: var(--x); width: var(--s); height: var(--s); border-radius: 50%; background: #fff; opacity: var(--o); animation: ff-fall var(--d) linear var(--dl) infinite; }
+@keyframes ff-fall { to { transform: translate3d(var(--dx), 108vh, 0); } }
+@media (prefers-reduced-motion: reduce) { .ff-snow { display: none; } }
+
 #print-sheet { display: none; }
 @media print { body > *:not(#print-sheet) { display: none !important; } #print-sheet { display: block; position: fixed; inset: 0; background: #fff; } #print-sheet img { width: 100%; height: 100%; object-fit: contain; } }

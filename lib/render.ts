@@ -1,13 +1,14 @@
 export type TplKey =
   | "classic" | "vintage" | "black" | "korean" | "polaroid" | "custom"
   | "bubblegum" | "y2k" | "film" | "sunset" | "mint"
-  | "cutie" | "analog" | "diner" | "dreamy" | "graduation" | "wedding" | "party";
+  | "cutie" | "analog" | "diner" | "dreamy" | "graduation" | "wedding" | "party"
+  | "merry" | "pine" | "candy" | "frost" | "noel";
 export type Opts = { tpl: TplKey; filter: string; br: number; co: number; sa: number; wa: number; bg: string; bd: number; gap: number; text: string; date: boolean; or: "v" | "h"; use: number };
-type Pat = "checker" | "confetti" | "clouds" | "stars";
+type Pat = "checker" | "confetti" | "clouds" | "stars" | "snow" | "candy";
 type Tpl = {
   n: string; bg: string; frame?: string; filter?: string; wa?: number; grain?: boolean; deco?: boolean; pol?: boolean;
   grad?: [string, string]; round?: number; stick?: string[]; sc?: string; holes?: boolean; nums?: boolean;
-  pat?: Pat; pc?: [string, string]; pf?: number; pfc?: string; cap?: string; tc?: string; font?: string; dbl?: string;
+  pat?: Pat; pc?: [string, string]; pf?: number; pfc?: string; cap?: string; tc?: string; font?: string; dbl?: string; xmas?: boolean;
   bd: number; gap: number;
 };
 
@@ -31,6 +32,12 @@ export const TPL: Record<TplKey, Tpl> = {
   graduation: { n: "Graduation", bg: "#14213d", grad: ["#14213d", "#1d3461"], pat: "stars", pc: ["#fca311", "#fca311"], pf: 6, pfc: "#fca311", round: 4, stick: ["★", "★", "★", "★"], sc: "#fca311", cap: "CONGRATULATIONS", tc: "#fca311", bd: 40, gap: 24 },
   wedding: { n: "Wedding Elegant", bg: "#fbf7ef", dbl: "#c9a96a", frame: "#c9a96a", filter: "soft", wa: 10, cap: "Our Wedding Day", font: 'italic 600 34px Georgia, "Times New Roman", serif', tc: "#8a6d3b", bd: 46, gap: 22 },
   party: { n: "Party Confetti", bg: "#fff7d6", pat: "confetti", pf: 10, pfc: "#ffffff", round: 18, filter: "vivid", stick: ["★", "✦", "♡", "★"], sc: "#ff5a5f", cap: "Happy Birthday!", tc: "#d62828", bd: 40, gap: 30 },
+  // --- Natal (tampil saat tema Natal aktif) ---
+  merry: { n: "Merry Christmas", bg: "#b3202c", pat: "snow", pc: ["#ffffff", "#ffffff"], pf: 12, pfc: "#ffffff", round: 14, stick: ["🎄", "⭐", "🎁", "❄️"], sc: "#ffffff", cap: "Merry Christmas", tc: "#ffffff", xmas: true, bd: 40, gap: 34 },
+  pine: { n: "Pine & Gold", bg: "#0f3d2e", grad: ["#0f3d2e", "#145a3f"], pat: "snow", pc: ["#ffffff", "#ffffff"], pf: 10, pfc: "#f8fafc", round: 8, stick: ["❄️", "🎄", "⭐", "❄️"], sc: "#ffffff", cap: "Happy Holidays", tc: "#f5d77a", xmas: true, bd: 40, gap: 30 },
+  candy: { n: "Candy Cane", bg: "#e63946", pat: "candy", pc: ["#e63946", "#ffffff"], pf: 12, pfc: "#ffffff", round: 18, stick: ["🍭", "🎄", "🎁", "🍭"], sc: "#ffffff", cap: "Sweet Christmas", tc: "#c1121f", xmas: true, bd: 44, gap: 34 },
+  frost: { n: "Winter Frost", bg: "#cfe8ff", grad: ["#e3f2ff", "#9cc9f5"], pat: "snow", pc: ["#ffffff", "#ffffff"], pf: 10, pfc: "#ffffff", round: 22, filter: "soft", stick: ["❄", "❅", "❆", "❄"], sc: "#ffffff", cap: "Winter Wonderland", tc: "#1d4ed8", xmas: true, bd: 40, gap: 30 },
+  noel: { n: "Golden Noel", bg: "#14110a", grad: ["#1c1608", "#0b0a06"], pat: "stars", pc: ["#f2c94c", "#f2c94c"], frame: "#d4af37", dbl: "#d4af37", cap: "Joyeux Noël", font: 'italic 600 34px Georgia, "Times New Roman", serif', tc: "#f2c94c", xmas: true, bd: 46, gap: 22 },
 };
 export const FIL: Record<string, string> = { none: "", bw: "grayscale(1)", sepia: "sepia(.85)", vivid: "saturate(1.45) contrast(1.1)", soft: "brightness(1.06) contrast(.92) saturate(.95)" };
 export const defaults = (k: TplKey): Opts => ({ tpl: k, filter: TPL[k].filter ?? "none", br: 100, co: 100, sa: 100, wa: TPL[k].wa ?? 0, bg: TPL[k].bg, bd: TPL[k].bd, gap: TPL[k].gap, text: "", date: true, or: "v", use: 4 });
@@ -62,6 +69,12 @@ function pattern(x: CanvasRenderingContext2D, p: Pat, c: [string, string] | unde
       const cx = r() * W, cy = r() * H, s = 18 + r() * 16;
       ([[0, 0, 1], [0.9, 0.2, 0.8], [-0.9, 0.25, 0.7]] as number[][]).forEach(([dx, dy, k]) => { x.beginPath(); x.arc(cx + dx * s, cy + dy * s, s * k, 0, 7); x.fill(); });
     }
+  } else if (p === "snow") {
+    const r = rng(23); x.fillStyle = c ? c[0] : "#fff";
+    for (let i = 0; i < Math.round((W * H) / 5000); i++) { x.globalAlpha = 0.35 + r() * 0.55; x.beginPath(); x.arc(r() * W, r() * H, 1.5 + r() * 4.5, 0, 7); x.fill(); }
+  } else if (p === "candy") {
+    const s = 30, cc = c ?? ["#e63946", "#ffffff"]; x.fillStyle = cc[1]; x.fillRect(0, 0, W, H); x.fillStyle = cc[0];
+    for (let i = -H; i < W + H; i += s * 2) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + s, 0); x.lineTo(i + s + H, H); x.lineTo(i + H, H); x.closePath(); x.fill(); }
   } else if (p === "stars") {
     const r = rng(5); x.fillStyle = c ? c[0] : "#fff"; x.textAlign = "center"; x.textBaseline = "middle";
     for (let i = 0; i < Math.round((W * H) / 9000); i++) { x.globalAlpha = 0.25 + r() * 0.5; x.font = `${12 + Math.floor(r() * 16)}px sans-serif`; x.fillText("✦", r() * W, r() * H); }

@@ -34,11 +34,12 @@ export default function Photobooth() {
   const [paper, setPaper] = useState("4x6");
   const [land, setLand] = useState(false);
   // runtime settings (admin dashboard) with env fallback until the fetch returns
-  const [cfg, setCfg] = useState({ paymentEnabled: process.env.NEXT_PUBLIC_PAYMENT_ENABLED === "true", price: Number(process.env.NEXT_PUBLIC_PRICE || 0), price8: Number(process.env.NEXT_PUBLIC_PRICE8 || 0) });
+  const [cfg, setCfg] = useState({ paymentEnabled: process.env.NEXT_PUBLIC_PAYMENT_ENABLED === "true", price: Number(process.env.NEXT_PUBLIC_PRICE || 0), price8: Number(process.env.NEXT_PUBLIC_PRICE8 || 0), theme: "default", countdown: 3 });
   const [exts, setExts] = useState<ExtTpl[]>([]);
   const [ext, setExt] = useState<{ t: ExtTpl; img: HTMLImageElement } | null>(null);
   const PAY_ON = cfg.paymentEnabled;
   const sheet = n === 8; // 8 photos = one 4R sheet with two different strips
+  const visibleKeys = (Object.keys(TPL) as TplKey[]).filter((k) => !TPL[k].xmas || cfg.theme !== "default"); // Christmas templates only while a Christmas theme is on
   const vid = useRef<HTMLVideoElement>(null), stream = useRef<MediaStream | null>(null), cv = useRef<HTMLCanvasElement>(null);
   const pageStyle = useRef<HTMLStyleElement | null>(null);
 
@@ -49,7 +50,7 @@ export default function Photobooth() {
   const flash3 = (t: string) => { setMsg(t); setTimeout(() => setMsg(""), 3500); };
 
   useEffect(() => {
-    fetch("/api/settings", { cache: "no-store" }).then((r) => r.json()).then((s) => setCfg({ paymentEnabled: !!s.paymentEnabled, price: Number(s.price) || 0, price8: Number(s.price8) || 0 })).catch(() => {});
+    fetch("/api/settings", { cache: "no-store" }).then((r) => r.json()).then((s) => setCfg({ paymentEnabled: !!s.paymentEnabled, price: Number(s.price) || 0, price8: Number(s.price8) || 0, theme: String(s.theme || "default"), countdown: Number(s.countdown) || 3 })).catch(() => {});
     fetch("/api/templates", { cache: "no-store" }).then((r) => r.json()).then((j) => setExts(j.templates || [])).catch(() => {});
   }, []);
 
@@ -70,7 +71,7 @@ export default function Photobooth() {
   useEffect(() => { if (cv.current && photos.length && (view === "edit" || view === "exp")) paint(cv.current, 0.6); }, [view, photos, o, paint]);
 
   const grab = () => { const v = vid.current!, c = document.createElement("canvas"); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext("2d")!.drawImage(v, 0, 0); return c; };
-  const shot = async () => { for (let k = 3; k > 0; k--) { setCount(k); await wait(1000); } setCount(0); setFlash(true); setTimeout(() => setFlash(false), 450); return grab(); };
+  const shot = async () => { for (let k = cfg.countdown; k > 0; k--) { setCount(k); await wait(1000); } setCount(0); setFlash(true); setTimeout(() => setFlash(false), 450); return grab(); };
   const capture = async () => { if (busy || !camReady) return; setBusy(true); try { let cur = photos.slice(); while (cur.length < n) { cur = [...cur, await shot()]; setPhotos(cur); await wait(600); } } finally { setBusy(false); } };
   const retake = async (i: number) => { if (busy || !camReady) return; setBusy(true); try { const c = await shot(); setPhotos((p) => p.map((x, k) => (k === i ? c : x))); } finally { setBusy(false); } };
 
@@ -113,7 +114,7 @@ export default function Photobooth() {
     <>
       <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-white/10 bg-neutral-950/70 px-5 py-3 backdrop-blur">
         <button onClick={() => next("home")} className="flex items-center gap-2.5 text-left" aria-label="FlashFrame by Cineflamma">
-          <svg width="34" height="34" viewBox="0 0 34 34"><rect width="34" height="34" rx="9" fill="#b8a4ff" /><path d="M19.5 5 9 19h7l-2 10 11-15h-7z" fill="#0a0a0b" /></svg>
+          <svg width="34" height="34" viewBox="0 0 34 34"><rect width="34" height="34" rx="9" style={{ fill: "var(--color-violet-300)" }} /><path d="M19.5 5 9 19h7l-2 10 11-15h-7z" style={{ fill: "var(--color-neutral-950)" }} /></svg>
           <span><b className="block text-lg font-extrabold leading-none tracking-tight">FlashFrame</b><small className="mt-1 block text-[11px] tracking-widest text-neutral-400">by Cineflamma</small></span>
         </button>
         {si >= 0 && <nav className="flex gap-2 text-sm">{steps.map(([k, l], i) => <span key={k} className={`rounded-full border px-3 py-1 ${i === si ? "border-transparent bg-violet-300 font-bold text-neutral-950" : "border-white/15 text-neutral-400"} ${i !== si ? "max-sm:hidden" : ""}`}>{l}</span>)}</nav>}
@@ -125,7 +126,7 @@ export default function Photobooth() {
             <h1 className="mx-auto max-w-3xl text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-6xl">Capture Your Moments, Frame Your Memories.</h1>
             <p className="mx-auto my-6 max-w-xl text-lg leading-relaxed text-neutral-400">Photobooth digital di browser. Ambil foto dengan webcam, pilih template, edit, lalu cetak, unduh, atau bagikan lewat QR Code.</p>
             <button className={pri + " rounded-full px-8 py-4 text-lg"} onClick={() => next(PAY_ON ? "pay" : "cap")}>Start Photobooth</button>
-            <TemplateRow />
+            <TemplateRow keys={visibleKeys} />
             <div className="mt-12 grid gap-3 text-left sm:grid-cols-2 lg:grid-cols-3">
               {[["Kamera langsung", "Countdown 3-2-1, flash, dan 3 atau 4 foto berurutan."], ["Editor live", "Brightness, contrast, saturation, warmth, filter, teks, tanggal."], ["PNG dan JPG", "Ekspor 1x sampai 3x dari Canvas, sudah digabung dengan template."], ["Print", "Preview untuk 2x6, 4x6, dan A4, portrait atau landscape."], ["QR Code", "Tautan unduhan unik di server, bisa dipindai dari ponsel."], ["Privasi", "File dihapus otomatis 24 jam setelah dibuat."]].map(([t, d]) => <div key={t} className="rounded-2xl border border-white/10 bg-white/5 p-5"><h3 className="font-bold">{t}</h3><p className="mt-1 text-sm text-neutral-400">{d}</p></div>)}
             </div>
@@ -169,7 +170,7 @@ export default function Photobooth() {
             {view === "edit" ? (
               <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
                 <b>Template</b>
-                <div className="mt-2 grid grid-cols-3 gap-2">{(Object.keys(TPL) as TplKey[]).filter((k) => !(sheet && k === "custom")).map((k) => <button key={k} onClick={() => { setExt(null); setO({ ...defaults(k), text: o.text, date: o.date, use: o.use }); }} className={`rounded-lg border px-1 py-2 text-xs ${!ext && o.tpl === k ? "border-violet-300 bg-violet-300/20 font-bold" : "border-white/15 bg-white/5"}`}>{TPL[k].n}</button>)}</div>
+                <div className="mt-2 grid grid-cols-3 gap-2">{visibleKeys.filter((k) => !(sheet && k === "custom")).map((k) => <button key={k} onClick={() => { setExt(null); setO({ ...defaults(k), text: o.text, date: o.date, use: o.use }); }} className={`rounded-lg border px-1 py-2 text-xs ${!ext && o.tpl === k ? "border-violet-300 bg-violet-300/20 font-bold" : "border-white/15 bg-white/5"}`}>{TPL[k].n}</button>)}</div>
                 {exts.length > 0 && <>
                   <p className="mb-2 mt-4 text-xs uppercase tracking-widest text-neutral-400">Template khusus</p>
                   <div className="grid grid-cols-3 gap-2">{exts.map((t) => <button key={t.id} onClick={() => pickExt(t)} className={`rounded-lg border px-1 py-2 text-xs ${ext?.t.id === t.id ? "border-violet-300 bg-violet-300/20 font-bold" : "border-white/15 bg-white/5"}`}>{t.name}</button>)}</div>
@@ -227,13 +228,13 @@ function ThumbCanvas({ src }: { src: HTMLCanvasElement }) {
 }
 
 /** Landing previews use gradient placeholders; they are never used as camera output. */
-function TemplateRow() {
+function TemplateRow({ keys }: { keys: TplKey[] }) {
   const refs = useRef<(HTMLCanvasElement | null)[]>([]);
   useEffect(() => {
     document.fonts.ready.then(() => {
       const ph = [0, 1, 2, 3].map((i) => { const c = document.createElement("canvas"); c.width = 640; c.height = 360; const x = c.getContext("2d")!, g = x.createLinearGradient(0, 0, 640, 360); g.addColorStop(0, ["#8b7fd6", "#d98fa5", "#6fa8b8", "#c9a46b"][i]); g.addColorStop(1, "#2b2b38"); x.fillStyle = g; x.fillRect(0, 0, 640, 360); x.fillStyle = "rgba(255,255,255,.35)"; x.beginPath(); x.arc(320, 150, 60, 0, 7); x.fill(); x.fillRect(220, 230, 200, 130); return c; });
-      (Object.keys(TPL) as TplKey[]).forEach((k, i) => { const c = refs.current[i]; if (c) render(c, 0.3, k === "custom" ? ph.slice(0, 3) : ph, { ...defaults(k), date: false, or: k === "custom" ? "h" : "v" }); });
+      keys.forEach((k, i) => { const c = refs.current[i]; if (c) render(c, 0.3, k === "custom" ? ph.slice(0, 3) : ph, { ...defaults(k), date: false, or: k === "custom" ? "h" : "v" }); });
     });
-  }, []);
-  return <div className="mt-12 flex items-end gap-5 overflow-x-auto pb-3">{(Object.keys(TPL) as TplKey[]).map((k, i) => <figure key={k} className="shrink-0 text-xs text-neutral-400"><canvas ref={(el) => { refs.current[i] = el; }} className="mb-2 h-56 w-auto rounded shadow-2xl" />{TPL[k].n}</figure>)}</div>;
+  }, [keys.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <div className="mt-12 flex items-end gap-5 overflow-x-auto pb-3">{keys.map((k, i) => <figure key={k} className="shrink-0 text-xs text-neutral-400"><canvas ref={(el) => { refs.current[i] = el; }} className="mb-2 h-56 w-auto rounded shadow-2xl" />{TPL[k].n}</figure>)}</div>;
 }

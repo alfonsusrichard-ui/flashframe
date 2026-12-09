@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TPL, TplKey } from "@/lib/render";
 import { chromaKey, detectSlots, fit } from "@/lib/slots";
+import { THEMES } from "@/lib/themes";
 
 type Day = { date: string } & Record<string, number | string>;
 type Stats = { connected: boolean; days?: Day[]; tpl?: Record<string, number> };
@@ -28,7 +29,7 @@ export default function Admin() {
   const [days, setDays] = useState(7);
   const [stats, setStats] = useState<Stats | null>(null);
   const [tpls, setTpls] = useState<Meta[]>([]);
-  const [cfg, setCfg] = useState({ paymentEnabled: false, price: 0, price8: 0 });
+  const [cfg, setCfg] = useState({ paymentEnabled: false, price: 0, price8: 0, theme: "default", countdown: 3 });
   const [priceStr, setPriceStr] = useState("0");
   const [price8Str, setPrice8Str] = useState("0");
   const [msg, setMsg] = useState("");
@@ -40,7 +41,7 @@ export default function Admin() {
       setStats(s); setTpls(t.templates || []); setAuthed(true);
     } catch (e) { if ((e as Error).message === "401") { setAuthed(false); return; } setAuthed(true); toast((e as Error).message); }
     const c = await fetch("/api/settings", { cache: "no-store" }).then((r) => r.json()).catch(() => null);
-    if (c) { setCfg({ paymentEnabled: !!c.paymentEnabled, price: Number(c.price) || 0, price8: Number(c.price8) || 0 }); setPriceStr(String(c.price || 0)); setPrice8Str(String(c.price8 || 0)); }
+    if (c) { setCfg({ paymentEnabled: !!c.paymentEnabled, price: Number(c.price) || 0, price8: Number(c.price8) || 0, theme: String(c.theme || "default"), countdown: Number(c.countdown) || 3 }); setPriceStr(String(c.price || 0)); setPrice8Str(String(c.price8 || 0)); }
   }, [days]);
   useEffect(() => { load(); }, [load]);
 
@@ -50,10 +51,11 @@ export default function Admin() {
     catch (e) { setErr((e as Error).message === "401" ? "Password salah." : (e as Error).message); }
   };
   const logout = async () => { await fetch("/api/admin/login", { method: "DELETE" }); setAuthed(false); };
-  const saveCfg = async (next: { paymentEnabled: boolean; price: number; price8: number }) => {
-    try { await api("/api/admin/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(next) }); setCfg(next); toast("Pengaturan disimpan."); }
-    catch (e) { toast((e as Error).message); }
+  const saveCfg = async (next: typeof cfg) => {
+    try { await api("/api/admin/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(next) }); setCfg(next); toast("Pengaturan disimpan."); return true; }
+    catch (e) { toast((e as Error).message); return false; }
   };
+  const pickTheme = async (id: string) => { if (await saveCfg({ ...cfg, theme: id })) document.documentElement.dataset.theme = id; };
 
   const sum = (k: string) => (stats?.days || []).reduce((a, d) => a + (Number(d[k]) || 0), 0);
   const nameOf = (k: string) => (k.startsWith("ext:") ? tpls.find((t) => "ext:" + t.id === k)?.name ?? k : TPL[k as TplKey]?.n ?? k);
@@ -110,6 +112,25 @@ export default function Admin() {
         </section>
       )}
 
+      {tab === "set" && (
+        <section className={card + " mt-5 max-w-lg"}>
+          <b>Timer capture</b>
+          <p className="mt-1 text-sm text-neutral-400">Hitung mundur sebelum tiap foto diambil, dalam detik.</p>
+          <div className="mt-3 flex flex-wrap gap-2">{[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <button key={n} onClick={() => saveCfg({ ...cfg, countdown: n })} className={`${btn} !px-3.5 ${cfg.countdown === n ? "!border-transparent !bg-violet-300 !text-neutral-950" : ""}`}>{n}</button>)}</div>
+        </section>
+      )}
+      {tab === "set" && (
+        <section className={card + " mt-5"}>
+          <b>Tema website</b>
+          <p className="mt-1 text-sm text-neutral-400">Klik untuk mengganti. Pengunjung melihat tema baru saat memuat ulang halaman. Template photobooth Natal ikut muncul selama tema Natal aktif.</p>
+          <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-5">{THEMES.map((t) => (
+            <button key={t.id} onClick={() => pickTheme(t.id)} className={`rounded-xl border p-3 text-left transition ${cfg.theme === t.id ? "border-violet-300" : "border-white/15"}`}>
+              <span className="block h-12 rounded-lg" style={{ background: `linear-gradient(135deg, ${t.bg}, ${t.accent})` }} />
+              <span className="mt-2 block text-sm font-semibold">{t.name}</span>
+              {t.snow && <span className="text-xs text-neutral-400">dengan salju</span>}
+            </button>))}</div>
+        </section>
+      )}
       {tab === "tpl" && (
         <section className="mt-6 space-y-5">
           <Uploader onSaved={() => { toast("Template ditambahkan."); load(); }} onError={toast} />
