@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { render, defaults, TPL, Opts, TplKey } from "@/lib/render";
 import { renderExt, loadExtImage, ExtTpl } from "@/lib/renderExt";
+import { renderSheet } from "@/lib/sheet";
 import PaymentGate from "./PaymentGate";
 
 type View = "home" | "pay" | "cap" | "edit" | "exp";
@@ -33,21 +34,22 @@ export default function Photobooth() {
   const [paper, setPaper] = useState("4x6");
   const [land, setLand] = useState(false);
   // runtime settings (admin dashboard) with env fallback until the fetch returns
-  const [cfg, setCfg] = useState({ paymentEnabled: process.env.NEXT_PUBLIC_PAYMENT_ENABLED === "true", price: Number(process.env.NEXT_PUBLIC_PRICE || 0) });
+  const [cfg, setCfg] = useState({ paymentEnabled: process.env.NEXT_PUBLIC_PAYMENT_ENABLED === "true", price: Number(process.env.NEXT_PUBLIC_PRICE || 0), price8: Number(process.env.NEXT_PUBLIC_PRICE8 || 0) });
   const [exts, setExts] = useState<ExtTpl[]>([]);
   const [ext, setExt] = useState<{ t: ExtTpl; img: HTMLImageElement } | null>(null);
   const PAY_ON = cfg.paymentEnabled;
+  const sheet = n === 8; // 8 photos = one 4R sheet with two different strips
   const vid = useRef<HTMLVideoElement>(null), stream = useRef<MediaStream | null>(null), cv = useRef<HTMLCanvasElement>(null);
   const pageStyle = useRef<HTMLStyleElement | null>(null);
 
   const used = useCallback(() => (o.tpl === "custom" ? photos.slice(0, Math.min(o.use, photos.length)) : photos), [o.tpl, o.use, photos]);
-  const paint = useCallback((c: HTMLCanvasElement, sc: number) => { if (ext) renderExt(c, sc, photos, o, ext.t, ext.img); else render(c, sc, used(), o); }, [ext, photos, o, used]);
+  const paint = useCallback((c: HTMLCanvasElement, sc: number) => { if (sheet && photos.length >= 8) renderSheet(c, sc, photos, o, ext); else if (ext) renderExt(c, sc, photos, o, ext.t, ext.img); else render(c, sc, used(), o); }, [sheet, ext, photos, o, used]);
   const final = (sc: number) => { const c = document.createElement("canvas"); paint(c, sc); return c; };
   const tplKey = ext ? "ext:" + ext.t.id : o.tpl;
   const flash3 = (t: string) => { setMsg(t); setTimeout(() => setMsg(""), 3500); };
 
   useEffect(() => {
-    fetch("/api/settings", { cache: "no-store" }).then((r) => r.json()).then((s) => setCfg({ paymentEnabled: !!s.paymentEnabled, price: Number(s.price) || 0 })).catch(() => {});
+    fetch("/api/settings", { cache: "no-store" }).then((r) => r.json()).then((s) => setCfg({ paymentEnabled: !!s.paymentEnabled, price: Number(s.price) || 0, price8: Number(s.price8) || 0 })).catch(() => {});
     fetch("/api/templates", { cache: "no-store" }).then((r) => r.json()).then((j) => setExts(j.templates || [])).catch(() => {});
   }, []);
 
@@ -130,7 +132,7 @@ export default function Photobooth() {
           </section>
         )}
 
-        {view === "pay" && <PaymentGate price={cfg.price} onPaid={() => next("cap")} onBack={() => next("home")} />}
+        {view === "pay" && <PaymentGate prices={{ single: cfg.price, double: cfg.price8 }} onPaid={(_, p) => { setN(p === "double" ? 8 : 4); setPhotos([]); next("cap"); }} onBack={() => next("home")} />}
 
         {view === "cap" && (
           <section className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
@@ -143,7 +145,8 @@ export default function Photobooth() {
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  {[3, 4].map((k) => <button key={k} disabled={busy} className={`${btn} ${n === k ? "!border-transparent !bg-violet-300 !text-neutral-950" : ""}`} onClick={() => { setN(k); setPhotos((p) => p.slice(0, k)); }}>{k} foto</button>)}
+                  {!PAY_ON && [3, 4, 8].map((k) => <button key={k} disabled={busy} className={`${btn} ${n === k ? "!border-transparent !bg-violet-300 !text-neutral-950" : ""}`} onClick={() => { setN(k); setPhotos((p) => p.slice(0, k)); }}>{k === 8 ? "8 foto (2 strip)" : `${k} foto`}</button>)}
+                  {PAY_ON && <span className="rounded-xl border border-white/15 px-4 py-2.5 text-sm text-neutral-300">{sheet ? "Paket 2 strip (8 foto)" : "Paket 1 strip (4 foto)"}</span>}
                   {cams.length > 1 && <select aria-label="Pilih kamera" className="rounded-xl border border-white/15 bg-neutral-900 px-3 py-2.5" onChange={(e) => openCam(e.target.value)}>{cams.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Kamera ${i + 1}`}</option>)}</select>}
                 </div>
                 {photos.length < n && <button className={pri} disabled={!camReady || busy} onClick={capture}>{photos.length ? "Lanjut capture" : "Capture"}</button>}
@@ -166,12 +169,12 @@ export default function Photobooth() {
             {view === "edit" ? (
               <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
                 <b>Template</b>
-                <div className="mt-2 grid grid-cols-3 gap-2">{(Object.keys(TPL) as TplKey[]).map((k) => <button key={k} onClick={() => { setExt(null); setO({ ...defaults(k), text: o.text, date: o.date, use: o.use }); }} className={`rounded-lg border px-1 py-2 text-xs ${!ext && o.tpl === k ? "border-violet-300 bg-violet-300/20 font-bold" : "border-white/15 bg-white/5"}`}>{TPL[k].n}</button>)}</div>
+                <div className="mt-2 grid grid-cols-3 gap-2">{(Object.keys(TPL) as TplKey[]).filter((k) => !(sheet && k === "custom")).map((k) => <button key={k} onClick={() => { setExt(null); setO({ ...defaults(k), text: o.text, date: o.date, use: o.use }); }} className={`rounded-lg border px-1 py-2 text-xs ${!ext && o.tpl === k ? "border-violet-300 bg-violet-300/20 font-bold" : "border-white/15 bg-white/5"}`}>{TPL[k].n}</button>)}</div>
                 {exts.length > 0 && <>
                   <p className="mb-2 mt-4 text-xs uppercase tracking-widest text-neutral-400">Template khusus</p>
                   <div className="grid grid-cols-3 gap-2">{exts.map((t) => <button key={t.id} onClick={() => pickExt(t)} className={`rounded-lg border px-1 py-2 text-xs ${ext?.t.id === t.id ? "border-violet-300 bg-violet-300/20 font-bold" : "border-white/15 bg-white/5"}`}>{t.name}</button>)}</div>
                 </>}
-                {ext && <p className="mt-3 rounded-lg bg-white/5 p-3 text-xs text-neutral-300">Template ini punya {ext.t.slots.length} jendela foto{photos.length !== ext.t.slots.length ? `, sedangkan Anda mengambil ${photos.length} foto.` : "."} Teks, tanggal, dan bingkai mengikuti desainnya.</p>}
+                {ext && <p className="mt-3 rounded-lg bg-white/5 p-3 text-xs text-neutral-300">Template ini punya {ext.t.slots.length} jendela foto{(sheet ? 4 : photos.length) !== ext.t.slots.length ? `, sedangkan satu strip berisi ${sheet ? 4 : photos.length} foto.` : "."} Teks, tanggal, dan bingkai mengikuti desainnya.</p>}
                 {!ext && o.tpl === "custom" && <div className="mt-3 flex flex-wrap gap-2">{[2, 3, 4].map((k) => <button key={k} disabled={k > photos.length} onClick={() => set("use", k)} className={`${btn} !px-3 !py-1.5 ${o.use === k ? "!bg-violet-300 !text-neutral-950" : ""}`}>{k} foto</button>)}{(["v", "h"] as const).map((k) => <button key={k} onClick={() => set("or", k)} className={`${btn} !px-3 !py-1.5 ${o.or === k ? "!bg-violet-300 !text-neutral-950" : ""}`}>{k === "v" ? "Vertikal" : "Horizontal"}</button>)}</div>}
                 <label className="mt-4 block text-sm text-neutral-400">Filter
                   <select className="mt-1 w-full rounded-lg border border-white/15 bg-neutral-900 p-2 text-white" value={o.filter} onChange={(e) => set("filter", e.target.value)}>{[["none", "Normal"], ["bw", "Hitam putih"], ["sepia", "Sepia"], ["vivid", "Vivid"], ["soft", "Soft"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
@@ -187,7 +190,8 @@ export default function Photobooth() {
               <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
                 <b>Hasil akhir</b>
                 <div className="mt-3 flex gap-2">{[[1, "Standar 1x"], [2, "Tinggi 2x"], [3, "Maks 3x"]].map(([k, l]) => <button key={k} onClick={() => setRes(+k)} className={`${btn} !px-3 ${res === k ? "!bg-violet-300 !text-neutral-950" : ""}`}>{l}</button>)}</div>
-                <div className="mt-4 grid grid-cols-2 gap-2"><button className={pri} onClick={() => download("png")}>Download PNG</button><button className={pri} onClick={() => download("jpg")}>Download JPG</button><button className={btn} onClick={() => setPrintOpen(true)}>Print Photo</button><button className={btn} disabled={qrBusy} onClick={makeQR}>{qrBusy ? "Mengunggah…" : "QR Code"}</button></div>
+                {sheet && <p className="mt-3 rounded-lg bg-white/5 p-3 text-xs text-neutral-300">Satu lembar 4R berisi 2 strip berbeda. Cetak di kertas 4x6 inch (portrait), lalu potong di tengah, di antara dua tanda kecil di tepi atas dan bawah.</p>}
+                <div className="mt-4 grid grid-cols-2 gap-2"><button className={pri} onClick={() => download("png")}>Download PNG</button><button className={pri} onClick={() => download("jpg")}>Download JPG</button><button className={btn} onClick={() => { if (sheet) { setPaper("4x6"); setLand(false); } setPrintOpen(true); }}>Print Photo</button><button className={btn} disabled={qrBusy} onClick={makeQR}>{qrBusy ? "Mengunggah…" : "QR Code"}</button></div>
                 {qr && <div className="mt-5 text-center"><p className="text-sm text-neutral-300">Scan untuk membuka dan mengunduh foto</p>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={qr.img} alt="QR Code" className="mx-auto my-3 w-52 rounded-xl bg-white p-2" /><a href={qr.url} target="_blank" className="break-all text-xs text-violet-300 underline">{qr.url}</a><p className="mt-2 text-xs text-neutral-400">Dihapus otomatis setelah 24 jam.</p></div>}
                 <div className="mt-5 flex gap-2"><button className={btn} onClick={() => next("edit")}>Kembali edit</button><button className={btn} onClick={() => { setPhotos([]); setQr(null); next(PAY_ON ? "pay" : "cap"); }}>Sesi baru</button></div>
               </div>

@@ -1,26 +1,30 @@
 "use client";
 import { useState } from "react";
 
-const rupiah = (v: number) => (v > 0 ? "Rp " + v.toLocaleString("id-ID") : "");
+const rupiah = (v: number) => (v > 0 ? "Rp " + v.toLocaleString("id-ID") : "Gratis");
 const btn = "rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 font-semibold transition hover:border-violet-300 disabled:cursor-not-allowed disabled:opacity-40";
 const pri = "rounded-xl bg-violet-300 px-4 py-2.5 font-extrabold text-neutral-950 transition hover:brightness-110 disabled:opacity-40";
 
 type Method = "qris" | "tunai";
+export type Pkg = "single" | "double";
 
-export default function PaymentGate({ price, onPaid, onBack }: { price: number; onPaid: (m: Method) => void; onBack: () => void }) {
+export default function PaymentGate({ prices, onPaid, onBack }: { prices: { single: number; double: number }; onPaid: (m: Method, p: Pkg) => void; onBack: () => void }) {
+  const [pkg, setPkg] = useState<Pkg>("single");
   const [method, setMethod] = useState<Method | null>(null);
   const [pin, setPin] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const hasDouble = prices.double > 0;
+  const price = pkg === "double" ? prices.double : prices.single;
 
   const confirm = async () => {
     if (!method || !pin) return;
     setBusy(true); setErr("");
     try {
-      const r = await fetch("/api/staff/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin, method }) });
+      const r = await fetch("/api/staff/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin, method, pkg }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || "Verifikasi gagal.");
-      onPaid(method);
+      onPaid(method, pkg);
     } catch (e) {
       setErr((e as Error).message); setPin("");
     } finally { setBusy(false); }
@@ -29,7 +33,18 @@ export default function PaymentGate({ price, onPaid, onBack }: { price: number; 
   return (
     <section className="mx-auto max-w-md py-10 text-center">
       <h2 className="text-3xl font-extrabold tracking-tight">Pembayaran</h2>
-      {price > 0 && <p className="mt-2 text-5xl font-extrabold text-violet-300">{rupiah(price)}</p>}
+
+      {hasDouble && (
+        <div className="mt-6 grid grid-cols-2 gap-3">
+          {([["single", "1 strip", "4 foto", prices.single], ["double", "2 strip", "8 foto, cetak 4R", prices.double]] as [Pkg, string, string, number][]).map(([k, t, d, p]) => (
+            <button key={k} onClick={() => setPkg(k)} className={`${btn} py-4 ${pkg === k ? "!border-transparent !bg-violet-300 !text-neutral-950" : ""}`}>
+              <span className="block text-lg font-extrabold">{t}</span><span className="block text-xs opacity-80">{d}</span><span className="mt-1 block text-sm font-bold">{rupiah(p)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {price > 0 && <p className="mt-5 text-5xl font-extrabold text-violet-300">{rupiah(price)}</p>}
       <p className="mt-2 text-neutral-400">Pilih cara bayar, lalu minta petugas mengonfirmasi.</p>
 
       <div className="mt-6 grid grid-cols-2 gap-3">

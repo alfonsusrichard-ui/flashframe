@@ -5,17 +5,17 @@ const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
 const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
 export const redis = url && token ? new Redis({ url, token }) : null;
 
-export type Settings = { paymentEnabled: boolean; price: number };
+export type Settings = { paymentEnabled: boolean; price: number; price8: number };
 export type TplMeta = { id: string; name: string; url: string; w: number; h: number; slots: number[][]; enabled: boolean; createdAt: number };
 
-const envSettings = (): Settings => ({ paymentEnabled: process.env.NEXT_PUBLIC_PAYMENT_ENABLED === "true", price: Number(process.env.NEXT_PUBLIC_PRICE || 0) });
+const envSettings = (): Settings => ({ paymentEnabled: process.env.NEXT_PUBLIC_PAYMENT_ENABLED === "true", price: Number(process.env.NEXT_PUBLIC_PRICE || 0), price8: Number(process.env.NEXT_PUBLIC_PRICE8 || 0) });
 
 export async function getSettings(): Promise<Settings> {
   const d = envSettings();
   if (!redis) return d;
   try {
     const s = await redis.get<Partial<Settings>>("ff:settings");
-    return { paymentEnabled: typeof s?.paymentEnabled === "boolean" ? s.paymentEnabled : d.paymentEnabled, price: typeof s?.price === "number" ? s.price : d.price };
+    return { paymentEnabled: typeof s?.paymentEnabled === "boolean" ? s.paymentEnabled : d.paymentEnabled, price: typeof s?.price === "number" ? s.price : d.price, price8: typeof s?.price8 === "number" ? s.price8 : d.price8 };
   } catch { return d; }
 }
 export async function setSettings(s: Settings) {

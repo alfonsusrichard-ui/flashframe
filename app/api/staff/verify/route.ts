@@ -15,8 +15,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "PIN salah." }, { status: 401 });
   }
   const method = body.method === "qris" ? "qris" : "tunai";
-  const { price } = await getSettings();
+  const double = body.pkg === "double";
+  const s = await getSettings();
+  if (double && s.price8 <= 0) return NextResponse.json({ error: "Paket 2 strip belum tersedia." }, { status: 400 });
+  const amount = double ? s.price8 : s.price;
   await bump(method);
-  if (price > 0) await bump("revenue", price);
+  if (double) await bump("double");
+  if (amount > 0) await bump("revenue", amount);
   return NextResponse.json({ ok: true });
 }

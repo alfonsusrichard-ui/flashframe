@@ -70,9 +70,12 @@ function pattern(x: CanvasRenderingContext2D, p: Pat, c: [string, string] | unde
 }
 
 /** Composes photos + frame + decoration + text + branding into one canvas. */
-export function render(c: HTMLCanvasElement, sc: number, photos: HTMLCanvasElement[], o: Opts) {
-  const T = TPL[o.tpl], n = photos.length, pol = !!T.pol, pw = 640, ph = 360, pad = pol ? 18 : 0, pb = pol ? 70 : 0, foot = 150;
-  const cw = pw + 2 * pad, ch = ph + pb + 2 * pad, b = o.bd, g = o.gap, hor = o.tpl === "custom" && o.or === "h";
+export function render(c: HTMLCanvasElement, sc: number, photos: HTMLCanvasElement[], o: Opts, ratio?: number) {
+  const T = TPL[o.tpl], n = photos.length, pol = !!T.pol, pw = 640, pad = pol ? 18 : 0, pb = pol ? 70 : 0, foot = 150;
+  const b = o.bd, g = o.gap, hor = o.tpl === "custom" && o.or === "h", cw = pw + 2 * pad;
+  // with `ratio` (height / width) the photo height is solved so the strip has exactly that shape (3 = a 2x6 inch strip)
+  const ph = ratio && !hor ? Math.max(120, (ratio * (cw + 2 * b) - 2 * b - (n - 1) * g - foot) / n - pb - 2 * pad) : 360;
+  const ch = ph + pb + 2 * pad;
   const W = hor ? b * 2 + n * cw + (n - 1) * g : cw + 2 * b, H = hor ? b * 2 + ch + foot : b * 2 + n * ch + (n - 1) * g + foot;
   c.width = Math.round(W * sc); c.height = Math.round(H * sc);
   const x = c.getContext("2d")!; x.setTransform(sc, 0, 0, sc, 0, 0);

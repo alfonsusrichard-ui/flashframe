@@ -28,8 +28,9 @@ export default function Admin() {
   const [days, setDays] = useState(7);
   const [stats, setStats] = useState<Stats | null>(null);
   const [tpls, setTpls] = useState<Meta[]>([]);
-  const [cfg, setCfg] = useState({ paymentEnabled: false, price: 0 });
+  const [cfg, setCfg] = useState({ paymentEnabled: false, price: 0, price8: 0 });
   const [priceStr, setPriceStr] = useState("0");
+  const [price8Str, setPrice8Str] = useState("0");
   const [msg, setMsg] = useState("");
   const toast = (t: string) => { setMsg(t); setTimeout(() => setMsg(""), 3500); };
 
@@ -39,7 +40,7 @@ export default function Admin() {
       setStats(s); setTpls(t.templates || []); setAuthed(true);
     } catch (e) { if ((e as Error).message === "401") { setAuthed(false); return; } setAuthed(true); toast((e as Error).message); }
     const c = await fetch("/api/settings", { cache: "no-store" }).then((r) => r.json()).catch(() => null);
-    if (c) { setCfg(c); setPriceStr(String(c.price)); }
+    if (c) { setCfg({ paymentEnabled: !!c.paymentEnabled, price: Number(c.price) || 0, price8: Number(c.price8) || 0 }); setPriceStr(String(c.price || 0)); setPrice8Str(String(c.price8 || 0)); }
   }, [days]);
   useEffect(() => { load(); }, [load]);
 
@@ -49,7 +50,7 @@ export default function Admin() {
     catch (e) { setErr((e as Error).message === "401" ? "Password salah." : (e as Error).message); }
   };
   const logout = async () => { await fetch("/api/admin/login", { method: "DELETE" }); setAuthed(false); };
-  const saveCfg = async (next: { paymentEnabled: boolean; price: number }) => {
+  const saveCfg = async (next: { paymentEnabled: boolean; price: number; price8: number }) => {
     try { await api("/api/admin/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(next) }); setCfg(next); toast("Pengaturan disimpan."); }
     catch (e) { toast((e as Error).message); }
   };
@@ -81,7 +82,7 @@ export default function Admin() {
           {stats && !stats.connected && <div className={card + " text-sm text-amber-200"}>Redis belum terhubung, jadi statistik tidak tersimpan. Sambungkan Upstash Redis lewat Vercel Marketplace lalu redeploy.</div>}
           <div className="flex gap-2">{[7, 30].map((d) => <button key={d} onClick={() => setDays(d)} className={`${btn} ${days === d ? "!bg-violet-300 !text-neutral-950" : ""}`}>{d} hari</button>)}</div>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            {[["Sesi foto", sum("session")], ["Pendapatan", rp(sum("revenue"))], ["Bayar QRIS", sum("qris")], ["Bayar tunai", sum("tunai")], ["Download PNG", sum("png")], ["Download JPG", sum("jpg")], ["Cetak", sum("print")], ["QR dibuat", sum("qr")]].map(([l, v]) => <div key={l} className={card}><p className="text-xs uppercase tracking-widest text-neutral-400">{l}</p><p className="mt-2 text-2xl font-extrabold">{v}</p></div>)}
+            {[["Sesi foto", sum("session")], ["Pendapatan", rp(sum("revenue"))], ["Bayar QRIS", sum("qris")], ["Bayar tunai", sum("tunai")], ["Paket 2 strip", sum("double")], ["Download PNG", sum("png")], ["Download JPG", sum("jpg")], ["Cetak", sum("print")], ["QR dibuat", sum("qr")]].map(([l, v]) => <div key={l} className={card}><p className="text-xs uppercase tracking-widest text-neutral-400">{l}</p><p className="mt-2 text-2xl font-extrabold">{v}</p></div>)}
           </div>
           <div className={card + " overflow-x-auto"}>
             <b>Per hari (WIB)</b>
@@ -100,9 +101,11 @@ export default function Admin() {
         <section className={card + " mt-6 max-w-lg"}>
           <b>Pembayaran</b>
           <label className="mt-4 flex items-center gap-3"><input type="checkbox" className="h-5 w-5" checked={cfg.paymentEnabled} onChange={(e) => saveCfg({ ...cfg, paymentEnabled: e.target.checked })} /> <span>Wajib bayar sebelum foto ({cfg.paymentEnabled ? "aktif" : "nonaktif"})</span></label>
-          <label className="mt-5 block text-sm text-neutral-400">Harga per sesi (Rp)
+          <label className="mt-5 block text-sm text-neutral-400">Harga 1 strip, 4 foto (Rp)
             <input className={input + " mt-1"} inputMode="numeric" value={priceStr} onChange={(e) => setPriceStr(e.target.value.replace(/\D/g, ""))} /></label>
-          <button className={pri + " mt-4"} onClick={() => saveCfg({ ...cfg, price: Number(priceStr) || 0 })}>Simpan harga</button>
+          <label className="mt-4 block text-sm text-neutral-400">Harga paket 2 strip, 8 foto, cetak 4R (Rp). Isi 0 untuk menyembunyikan paket ini.
+            <input className={input + " mt-1"} inputMode="numeric" value={price8Str} onChange={(e) => setPrice8Str(e.target.value.replace(/\D/g, ""))} /></label>
+          <button className={pri + " mt-4"} onClick={() => saveCfg({ ...cfg, price: Number(priceStr) || 0, price8: Number(price8Str) || 0 })}>Simpan harga</button>
           <p className="mt-4 text-xs text-neutral-400">Perubahan berlaku untuk sesi berikutnya setelah halaman photobooth dimuat ulang. PIN petugas diatur lewat variabel STAFF_PIN di Vercel.</p>
         </section>
       )}
