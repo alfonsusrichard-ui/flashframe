@@ -7,6 +7,8 @@ import { renderSheet } from "@/lib/sheet";
 import PaymentGate from "./PaymentGate";
 
 type View = "home" | "pay" | "cap" | "edit" | "exp";
+type ExtState = { t: ExtTpl; img: HTMLImageElement } | null;
+type Slot = { o: Opts; ext: ExtState };
 const PAPER: Record<string, [number, number]> = { "2x6": [2, 6], "4x6": [4, 6], A4: [8.27, 11.69] };
 const SLIDERS: [keyof Opts, string, number, number][] = [["br", "Brightness", 60, 150], ["co", "Contrast", 60, 150], ["sa", "Saturation", 0, 200], ["wa", "Warmth", -100, 100], ["gap", "Jarak antar foto", 0, 60], ["bd", "Ukuran border", 0, 80]];
 const btn = "rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 font-semibold transition hover:border-violet-300 disabled:cursor-not-allowed disabled:opacity-40";
@@ -19,7 +21,6 @@ export default function Photobooth() {
   const [view, setView] = useState<View>("home");
   const [n, setN] = useState(4);
   const [photos, setPhotos] = useState<HTMLCanvasElement[]>([]);
-  const [o, setO] = useState<Opts>(defaults("classic"));
   const [res, setRes] = useState(2);
   const [count, setCount] = useState(0);
   const [flash, setFlash] = useState(false);
@@ -36,7 +37,15 @@ export default function Photobooth() {
   // runtime settings (admin dashboard) with env fallback until the fetch returns
   const [cfg, setCfg] = useState({ paymentEnabled: process.env.NEXT_PUBLIC_PAYMENT_ENABLED === "true", price: Number(process.env.NEXT_PUBLIC_PRICE || 0), price8: Number(process.env.NEXT_PUBLIC_PRICE8 || 0), theme: "default", countdown: 3, qrisV: 0 });
   const [exts, setExts] = useState<ExtTpl[]>([]);
-  const [ext, setExt] = useState<{ t: ExtTpl; img: HTMLImageElement } | null>(null);
+  // One template slot per strip. In the 8-photo package each strip can have its own template.
+  const [slots, setSlots] = useState<[Slot, Slot]>([{ o: defaults("classic"), ext: null }, { o: defaults("classic"), ext: null }]);
+  const [diff, setDiff] = useState(false); // strip 2 uses its own template
+  const [active, setActive] = useState<0 | 1>(0); // which strip the customize panel edits
+  const idx = n === 8 && diff ? active : 0;
+  const o = slots[idx].o, ext = slots[idx].ext;
+  const patch = (p: Partial<Slot>) => setSlots((s) => { const m: [Slot, Slot] = [s[0], s[1]]; m[idx] = { ...m[idx], ...p }; return m; });
+  const setO = (v: Opts | ((p: Opts) => Opts)) => setSlots((s) => { const m: [Slot, Slot] = [s[0], s[1]]; m[idx] = { ...m[idx], o: typeof v === "function" ? v(m[idx].o) : v }; return m; });
+  const setExt = (e: ExtState) => patch({ ext: e });
   const PAY_ON = cfg.paymentEnabled;
   const sheet = n === 8; // 8 photos = one 4R sheet with two different strips
   const visibleKeys = (Object.keys(TPL) as TplKey[]).filter((k) => !TPL[k].xmas || cfg.theme !== "default"); // Christmas templates only while a Christmas theme is on
@@ -44,7 +53,7 @@ export default function Photobooth() {
   const pageStyle = useRef<HTMLStyleElement | null>(null);
 
   const used = useCallback(() => (o.tpl === "custom" ? photos.slice(0, Math.min(o.use, photos.length)) : photos), [o.tpl, o.use, photos]);
-  const paint = useCallback((c: HTMLCanvasElement, sc: number) => { if (sheet && photos.length >= 8) renderSheet(c, sc, photos, o, ext); else if (ext) renderExt(c, sc, photos, o, ext.t, ext.img); else render(c, sc, used(), o); }, [sheet, ext, photos, o, used]);
+  const paint = useCallback((c: HTMLCanvasElement, sc: number) => { if (sheet && photos.length >= 8) { const b = slots[diff ? 1 : 0]; renderSheet(c, sc, photos, slots[0].o, slots[0].ext, b.o, b.ext); } else if (ext) renderExt(c, sc, photos, o, ext.t, ext.img); else render(c, sc, used(), o); }, [sheet, ext, photos, o, used, slots, diff]);
   const final = (sc: number) => { const c = document.createElement("canvas"); paint(c, sc); return c; };
   const tplKey = ext ? "ext:" + ext.t.id : o.tpl;
   const flash3 = (t: string) => { setMsg(t); setTimeout(() => setMsg(""), 3500); };
@@ -169,6 +178,13 @@ export default function Photobooth() {
             <div className="sticky top-20 flex justify-center self-start rounded-2xl border border-white/10 bg-white/5 p-5"><canvas ref={cv} className="h-auto max-h-[74vh] max-w-full shadow-2xl" /></div>
             {view === "edit" ? (
               <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
+                {sheet && (
+                  <div className="mb-4 rounded-xl border border-white/10 bg-white/5 p-3">
+                    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={diff} onChange={(e) => { const on = e.target.checked; setDiff(on); if (on) { setSlots((s) => [s[0], { ...s[0] }]); setActive(1); } else setActive(0); }} /> Template berbeda untuk tiap strip</label>
+                    {diff && <div className="mt-3 grid grid-cols-2 gap-2">{([0, 1] as const).map((i) => <button key={i} onClick={() => setActive(i)} className={`${btn} !py-2 ${active === i ? "!bg-violet-300 !text-neutral-950" : ""}`}>Strip {i + 1} {i === 0 ? "(kiri)" : "(kanan)"}</button>)}</div>}
+                    {diff && <p className="mt-2 text-xs text-neutral-400">Pilih strip, lalu atur template dan tampilannya. Pratinjau menampilkan kedua strip.</p>}
+                  </div>
+                )}
                 <b>Template</b>
                 <div className="mt-2 grid grid-cols-3 gap-2">{visibleKeys.filter((k) => !(sheet && k === "custom")).map((k) => <button key={k} onClick={() => { setExt(null); setO({ ...defaults(k), text: o.text, date: o.date, use: o.use }); }} className={`rounded-lg border px-1 py-2 text-xs ${!ext && o.tpl === k ? "border-violet-300 bg-violet-300/20 font-bold" : "border-white/15 bg-white/5"}`}>{TPL[k].n}</button>)}</div>
                 {exts.length > 0 && <>

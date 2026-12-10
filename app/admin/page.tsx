@@ -201,7 +201,7 @@ function Uploader({ onSaved, onError }: { onSaved: () => void; onError: (m: stri
   return (
     <div className={card}>
       <b>Tambah template dari Canva</b>
-      <p className="mt-1 text-sm text-neutral-400">Di Canva, isi tiap jendela foto dengan warna solid magenta (#FF00FF), lalu unduh sebagai PNG. Jendela dideteksi otomatis.</p>
+      <p className="mt-1 text-sm text-neutral-400">Di Canva, buat desain 1200 x 3600 px (rasio 1:3, strip 2x6 inci) dengan 4 jendela foto. Isi tiap jendela dengan warna solid magenta (#FF00FF), lalu unduh sebagai PNG. Jendela dideteksi otomatis.</p>
       <input type="file" accept="image/png" className="mt-4 block text-sm" onChange={(e) => onFile(e.target.files?.[0])} />
       {img && (
         <div className="mt-4 grid gap-5 md:grid-cols-[280px_1fr]">
@@ -210,6 +210,7 @@ function Uploader({ onSaved, onError }: { onSaved: () => void; onError: (m: stri
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={useKey} onChange={(e) => setUseKey(e.target.checked)} /> Jendela berwarna solid (hapus warna ini)</label>
             {useKey && <div className="mt-3 flex items-center gap-3 text-sm text-neutral-400">Warna <input type="color" value={key} onChange={(e) => setKey(e.target.value)} className="h-8 w-11 rounded border border-white/15 bg-transparent" /> Toleransi <input type="range" min={10} max={160} value={tol} onChange={(e) => setTol(+e.target.value)} className="accent-violet-300" /> {tol}</div>}
             <p className={`mt-3 text-sm ${out && out.slots.length ? "text-emerald-300" : "text-amber-200"}`}>{out ? (out.slots.length ? `${out.slots.length} jendela foto terdeteksi (angka biru di pratinjau).` : "Belum ada jendela terdeteksi. Cek warna dan toleransi.") : "Memproses…"}</p>
+            {out && Math.abs(out.c.height / out.c.width - 3) > 0.05 && <p className="mt-1 text-xs text-amber-200">Rasio gambar {(out.c.height / out.c.width).toFixed(2)} : 1. Ukuran ideal 1 : 3 (misalnya 1200 x 3600 px) agar pas saat dicetak 2 strip di kertas 4R.</p>}
             <label className="mt-4 block text-sm text-neutral-400">Nama template<input className={input + " mt-1"} maxLength={40} value={name} onChange={(e) => setName(e.target.value)} /></label>
             <button className={pri + " mt-4"} disabled={busy || !out || !out.slots.length || !name.trim()} onClick={save}>{busy ? "Menyimpan…" : "Simpan template"}</button>
           </div>
