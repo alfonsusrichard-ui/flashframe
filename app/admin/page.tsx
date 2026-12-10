@@ -131,6 +131,12 @@ export default function Admin() {
             </button>))}</div>
         </section>
       )}
+      {tab === "set" && (
+        <div className="mt-5 grid gap-5 md:grid-cols-2">
+          <QrisCard onMsg={toast} />
+          <PinCard onMsg={toast} />
+        </div>
+      )}
       {tab === "tpl" && (
         <section className="mt-6 space-y-5">
           <Uploader onSaved={() => { toast("Template ditambahkan."); load(); }} onError={toast} />
@@ -210,5 +216,79 @@ function Uploader({ onSaved, onError }: { onSaved: () => void; onError: (m: stri
         </div>
       )}
     </div>
+  );
+}
+
+function QrisCard({ onMsg }: { onMsg: (m: string) => void }) {
+  const [v, setV] = useState(0); // version of the uploaded image, 0 = none
+  const [blob, setBlob] = useState<Blob | null>(null);
+  const [prev, setPrev] = useState("");
+  const [busy, setBusy] = useState(false);
+  const refresh = useCallback(() => { api("/api/admin/qris").then((j) => setV(Number(j.v) || 0)).catch(() => {}); }, []);
+  useEffect(() => { refresh(); }, [refresh]);
+
+  const pick = (f?: File) => {
+    if (!f) return;
+    const im = new Image();
+    im.onload = () => {
+      const s = Math.min(1, 1400 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement("canvas");
+      c.width = Math.round(im.naturalWidth * s); c.height = Math.round(im.naturalHeight * s);
+      c.getContext("2d")!.drawImage(im, 0, 0, c.width, c.height);
+      c.toBlob((b) => { if (!b) return onMsg("Gambar tidak bisa diproses."); setBlob(b); setPrev(URL.createObjectURL(b)); }, "image/png");
+    };
+    im.onerror = () => onMsg("File gambar tidak bisa dibaca.");
+    im.src = URL.createObjectURL(f);
+  };
+  const save = async () => {
+    if (!blob) return;
+    setBusy(true);
+    try { const fd = new FormData(); fd.append("file", blob, "qris.png"); await api("/api/admin/qris", { method: "POST", body: fd }); setBlob(null); setPrev(""); refresh(); onMsg("QRIS diperbarui."); }
+    catch (e) { onMsg((e as Error).message); } finally { setBusy(false); }
+  };
+  const remove = async () => { try { await api("/api/admin/qris", { method: "DELETE" }); refresh(); onMsg("QRIS dihapus."); } catch (e) { onMsg((e as Error).message); } };
+
+  return (
+    <section className={card}>
+      <b>Gambar QRIS</b>
+      <p className="mt-1 text-sm text-neutral-400">Gambar yang tampil di layar pembayaran. Pakai QRIS merchant milik Anda sendiri.</p>
+      <div className="mt-3 flex items-center gap-4">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {prev ? <img src={prev} alt="QRIS baru" className="h-36 w-36 rounded-lg bg-white object-contain p-1" /> : v ? <img src={`/api/qris?v=${v}`} alt="QRIS aktif" className="h-36 w-36 rounded-lg bg-white object-contain p-1" /> : <div className="flex h-36 w-36 items-center justify-center rounded-lg border border-dashed border-white/20 p-2 text-center text-xs text-neutral-400">Belum ada gambar. Memakai /qris.png bila ada.</div>}
+        <div className="text-sm text-neutral-300">{prev ? "Pratinjau gambar baru. Simpan untuk menerapkannya." : v ? "Gambar aktif." : ""}</div>
+      </div>
+      <input type="file" accept="image/png,image/jpeg" className="mt-4 block text-sm" onChange={(e) => pick(e.target.files?.[0])} />
+      <div className="mt-3 flex gap-2">
+        <button className={pri} disabled={!blob || busy} onClick={save}>{busy ? "Menyimpan…" : "Simpan QRIS"}</button>
+        {v > 0 && !prev && <button className={btn} onClick={() => confirm("Hapus gambar QRIS?") && remove()}>Hapus</button>}
+      </div>
+    </section>
+  );
+}
+
+function PinCard({ onMsg }: { onMsg: (m: string) => void }) {
+  const [src, setSrc] = useState("");
+  const [pin, setPin] = useState("");
+  const [pin2, setPin2] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api("/api/admin/pin").then((j) => setSrc(j.source)).catch(() => {}); }, []);
+  const save = async () => {
+    if (!/^\d{4,8}$/.test(pin)) return onMsg("PIN harus 4 sampai 8 angka.");
+    if (pin !== pin2) return onMsg("Konfirmasi PIN tidak sama.");
+    setBusy(true);
+    try { await api("/api/admin/pin", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin }) }); setSrc("dashboard"); setPin(""); setPin2(""); onMsg("PIN petugas disimpan."); }
+    catch (e) { onMsg((e as Error).message); } finally { setBusy(false); }
+  };
+  return (
+    <section className={card}>
+      <b>PIN petugas</b>
+      <p className="mt-1 text-sm text-neutral-400">PIN yang dimasukkan petugas setelah menerima pembayaran. Disimpan terenkripsi (hash), jadi tidak bisa dilihat lagi.</p>
+      <p className="mt-3 text-sm">{src === "dashboard" ? <span className="text-emerald-300">PIN dari dashboard aktif.</span> : src === "env" ? <span className="text-amber-200">Memakai PIN dari variabel STAFF_PIN. Atur PIN di sini untuk menggantinya.</span> : src === "none" ? <span className="text-red-300">Belum ada PIN. Pembayaran tidak bisa dikonfirmasi.</span> : null}</p>
+      <label className="mt-4 block text-sm text-neutral-400">PIN baru (4 sampai 8 angka)
+        <input type="password" inputMode="numeric" autoComplete="new-password" className={input + " mt-1"} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 8))} /></label>
+      <label className="mt-3 block text-sm text-neutral-400">Ulangi PIN
+        <input type="password" inputMode="numeric" autoComplete="new-password" className={input + " mt-1"} value={pin2} onChange={(e) => setPin2(e.target.value.replace(/\D/g, "").slice(0, 8))} /></label>
+      <button className={pri + " mt-4"} disabled={busy || !pin || !pin2} onClick={save}>{busy ? "Menyimpan…" : "Simpan PIN"}</button>
+      <p className="mt-3 text-xs text-neutral-400">Setelah 8 kali salah dari satu jaringan, PIN dikunci selama 5 menit.</p>
+    </section>
   );
 }

@@ -34,7 +34,7 @@ export default function Photobooth() {
   const [paper, setPaper] = useState("4x6");
   const [land, setLand] = useState(false);
   // runtime settings (admin dashboard) with env fallback until the fetch returns
-  const [cfg, setCfg] = useState({ paymentEnabled: process.env.NEXT_PUBLIC_PAYMENT_ENABLED === "true", price: Number(process.env.NEXT_PUBLIC_PRICE || 0), price8: Number(process.env.NEXT_PUBLIC_PRICE8 || 0), theme: "default", countdown: 3 });
+  const [cfg, setCfg] = useState({ paymentEnabled: process.env.NEXT_PUBLIC_PAYMENT_ENABLED === "true", price: Number(process.env.NEXT_PUBLIC_PRICE || 0), price8: Number(process.env.NEXT_PUBLIC_PRICE8 || 0), theme: "default", countdown: 3, qrisV: 0 });
   const [exts, setExts] = useState<ExtTpl[]>([]);
   const [ext, setExt] = useState<{ t: ExtTpl; img: HTMLImageElement } | null>(null);
   const PAY_ON = cfg.paymentEnabled;
@@ -50,7 +50,7 @@ export default function Photobooth() {
   const flash3 = (t: string) => { setMsg(t); setTimeout(() => setMsg(""), 3500); };
 
   useEffect(() => {
-    fetch("/api/settings", { cache: "no-store" }).then((r) => r.json()).then((s) => setCfg({ paymentEnabled: !!s.paymentEnabled, price: Number(s.price) || 0, price8: Number(s.price8) || 0, theme: String(s.theme || "default"), countdown: Number(s.countdown) || 3 })).catch(() => {});
+    fetch("/api/settings", { cache: "no-store" }).then((r) => r.json()).then((s) => setCfg({ paymentEnabled: !!s.paymentEnabled, price: Number(s.price) || 0, price8: Number(s.price8) || 0, theme: String(s.theme || "default"), countdown: Number(s.countdown) || 3, qrisV: Number(s.qrisV) || 0 })).catch(() => {});
     fetch("/api/templates", { cache: "no-store" }).then((r) => r.json()).then((j) => setExts(j.templates || [])).catch(() => {});
   }, []);
 
@@ -133,7 +133,7 @@ export default function Photobooth() {
           </section>
         )}
 
-        {view === "pay" && <PaymentGate prices={{ single: cfg.price, double: cfg.price8 }} onPaid={(_, p) => { setN(p === "double" ? 8 : 4); setPhotos([]); next("cap"); }} onBack={() => next("home")} />}
+        {view === "pay" && <PaymentGate prices={{ single: cfg.price, double: cfg.price8 }} qrisSrc={cfg.qrisV ? `/api/qris?v=${cfg.qrisV}` : "/qris.png"} onPaid={(_, p) => { setN(p === "double" ? 8 : 4); setPhotos([]); next("cap"); }} onBack={() => next("home")} />}
 
         {view === "cap" && (
           <section className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">

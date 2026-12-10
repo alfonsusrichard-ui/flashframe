@@ -8,7 +8,7 @@ const pri = "rounded-xl bg-violet-300 px-4 py-2.5 font-extrabold text-neutral-95
 type Method = "qris" | "tunai";
 export type Pkg = "single" | "double";
 
-export default function PaymentGate({ prices, onPaid, onBack }: { prices: { single: number; double: number }; onPaid: (m: Method, p: Pkg) => void; onBack: () => void }) {
+export default function PaymentGate({ prices, qrisSrc, onPaid, onBack }: { prices: { single: number; double: number }; qrisSrc: string; onPaid: (m: Method, p: Pkg) => void; onBack: () => void }) {
   const [pkg, setPkg] = useState<Pkg>("single");
   const [method, setMethod] = useState<Method | null>(null);
   const [pin, setPin] = useState("");
@@ -56,7 +56,7 @@ export default function PaymentGate({ prices, onPaid, onBack }: { prices: { sing
       {method === "qris" && (
         <div className="mt-6 rounded-2xl border border-white/10 bg-white/5 p-5">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/qris.png" alt="QRIS" className="mx-auto w-full max-w-xs rounded-xl bg-white p-2" />
+          <img src={qrisSrc} alt="QRIS" className="mx-auto w-full max-w-xs rounded-xl bg-white p-2" />
           <p className="mt-3 text-sm text-neutral-300">Scan dengan aplikasi bank atau e-wallet{price > 0 ? ` dan bayar ${rupiah(price)}` : ""}. Tunjukkan bukti pembayaran ke petugas.</p>
         </div>
       )}

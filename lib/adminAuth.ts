@@ -14,3 +14,5 @@ export function isAdmin(req: Request) {
   const [exp, s] = decodeURIComponent(m[1]).split(".");
   return !!exp && !!s && Number(exp) > Date.now() && same(s, sig(exp));
 }
+
+export const clientIp = (req: Request) => (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "unknown";

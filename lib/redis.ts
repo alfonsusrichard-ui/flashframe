@@ -56,3 +56,27 @@ export async function getStats(days: number) {
   const num = (r: Record<string, string | number> | null) => Object.fromEntries(Object.entries(r || {}).map(([k, v]) => [k, Number(v)]));
   return { days: keys.map((date, i) => ({ date, ...num(res[i]) })), tpl: num(res[keys.length]) as Record<string, number> };
 }
+
+export type QrisMeta = { url: string; type: string; v: number };
+export async function getQris(): Promise<QrisMeta | null> {
+  if (!redis) return null;
+  try { return await redis.get<QrisMeta>("ff:qris"); } catch { return null; }
+}
+export async function setQris(m: QrisMeta | null) {
+  if (!redis) throw new Error("Redis belum terhubung.");
+  if (m) await redis.set("ff:qris", m); else await redis.del("ff:qris");
+}
+
+// Failed-attempt counters (rate limiting). They count failures only and expire on their own.
+export async function blocked(key: string, max: number) {
+  if (!redis) return false;
+  try { return Number((await redis.get<number>(key)) || 0) >= max; } catch { return false; }
+}
+export async function fail(key: string, sec: number) {
+  if (!redis) return;
+  try { const n = await redis.incr(key); if (n === 1) await redis.expire(key, sec); } catch {}
+}
+export async function clear(key: string) {
+  if (!redis) return;
+  try { await redis.del(key); } catch {}
+}
