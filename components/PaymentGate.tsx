@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { enqueue, saveVerifier, verifyOffline } from "@/lib/offline";
 
 const rupiah = (v: number) => (v > 0 ? "Rp " + v.toLocaleString("id-ID") : "Gratis");
 const btn = "rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 font-semibold transition hover:border-violet-300 disabled:cursor-not-allowed disabled:opacity-40";
@@ -21,9 +22,20 @@ export default function PaymentGate({ prices, qrisSrc, onPaid, onBack }: { price
     if (!method || !pin) return;
     setBusy(true); setErr("");
     try {
-      const r = await fetch("/api/staff/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin, method, pkg }) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || "Verifikasi gagal.");
+      let r: Response | null = null;
+      try { r = await fetch("/api/staff/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin, method, pkg }) }); } catch { r = null; }
+      if (r) {
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || "Verifikasi gagal.");
+        if (j.offline) saveVerifier(j.offline); // keep a verifier so the PIN also works without internet
+        onPaid(method, pkg);
+        return;
+      }
+      // no connection: check the PIN against the verifier saved on this device and queue the payment for later sync
+      const ok = await verifyOffline(pin);
+      if (ok === null) throw new Error("Tidak ada internet dan perangkat ini belum menyimpan PIN. Konfirmasi satu pembayaran saat online terlebih dahulu.");
+      if (!ok) throw new Error("PIN salah.");
+      enqueue({ k: "pay", method, pkg, ts: Date.now() });
       onPaid(method, pkg);
     } catch (e) {
       setErr((e as Error).message); setPin("");

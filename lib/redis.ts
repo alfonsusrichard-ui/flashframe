@@ -27,11 +27,11 @@ export async function setSettings(s: Settings) {
 /** Date key in WIB (UTC+7). */
 export const dayKey = (t = Date.now()) => new Date(t + 7 * 3600_000).toISOString().slice(0, 10);
 
-export async function bump(field: string, by = 1, tpl?: string) {
+export async function bump(field: string, by = 1, tpl?: string, t = Date.now()) {
   if (!redis) return;
   try {
     const p = redis.pipeline();
-    p.hincrby(`ff:day:${dayKey()}`, field, by);
+    p.hincrby(`ff:day:${dayKey(t)}`, field, by);
     if (tpl) p.hincrby("ff:tpl", tpl, 1);
     await p.exec();
   } catch {}

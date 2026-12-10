@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { bump, getSettings, blocked, fail, clear } from "@/lib/redis";
 import { checkPin } from "@/lib/pin";
-import { clientIp } from "@/lib/adminAuth";
+import { clientIp, makeOfflineToken } from "@/lib/adminAuth";
+import { pbkdf2Sync, randomBytes } from "crypto";
 
 export const runtime = "nodejs";
 
@@ -25,5 +26,11 @@ export async function POST(req: Request) {
   await bump(method);
   if (double) await bump("double");
   if (amount > 0) await bump("revenue", amount);
-  return NextResponse.json({ ok: true });
+  // Lets this device check the PIN again without internet (PBKDF2 verifier) and sync offline payments later.
+  let offline = null;
+  if (process.env.ADMIN_PASSWORD) {
+    const salt = randomBytes(16).toString("hex"), iter = 150_000;
+    offline = { salt, iter, hash: pbkdf2Sync(String(body.pin), Buffer.from(salt, "hex"), iter, 32, "sha256").toString("hex"), token: makeOfflineToken(168), exp: Date.now() + 168 * 3600_000 };
+  }
+  return NextResponse.json({ ok: true, offline });
 }

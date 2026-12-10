@@ -5,6 +5,7 @@ import { render, defaults, TPL, Opts, TplKey } from "@/lib/render";
 import { renderExt, loadExtImage, ExtTpl } from "@/lib/renderExt";
 import { renderSheet } from "@/lib/sheet";
 import PaymentGate from "./PaymentGate";
+import { enqueue, flush, queueSize } from "@/lib/offline";
 
 type View = "home" | "pay" | "cap" | "edit" | "exp";
 type ExtState = { t: ExtTpl; img: HTMLImageElement } | null;
@@ -15,7 +16,7 @@ const btn = "rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 font-semib
 const pri = "rounded-xl bg-violet-300 px-4 py-2.5 font-extrabold text-neutral-950 transition hover:brightness-110 disabled:opacity-40";
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const toBlob = (c: HTMLCanvasElement, type: string, q?: number) => new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("Gagal membuat gambar."))), type, q));
-const track = (e: string, tpl?: string) => { fetch("/api/track", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ e, tpl }), keepalive: true }).catch(() => {}); };
+const track = (e: string, tpl?: string) => { fetch("/api/track", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ e, tpl }), keepalive: true }).catch(() => enqueue({ k: "track", e, tpl, ts: Date.now() })); };
 
 export default function Photobooth() {
   const [view, setView] = useState<View>("home");
@@ -47,6 +48,15 @@ export default function Photobooth() {
   const setO = (v: Opts | ((p: Opts) => Opts)) => setSlots((s) => { const m: [Slot, Slot] = [s[0], s[1]]; m[idx] = { ...m[idx], o: typeof v === "function" ? v(m[idx].o) : v }; return m; });
   const setExt = (e: ExtState) => patch({ ext: e });
   const PAY_ON = cfg.paymentEnabled;
+  const [online, setOnline] = useState(true);
+  const [pending, setPending] = useState(0); // events waiting to sync after being offline
+  useEffect(() => {
+    const upd = () => { setOnline(navigator.onLine); setPending(queueSize()); };
+    const back = () => { upd(); flush().then(upd); };
+    upd(); if (navigator.onLine) flush().then(upd);
+    window.addEventListener("online", back); window.addEventListener("offline", upd);
+    return () => { window.removeEventListener("online", back); window.removeEventListener("offline", upd); };
+  }, []);
   const sheet = n === 8; // 8 photos = one 4R sheet with two different strips
   const visibleKeys = (Object.keys(TPL) as TplKey[]).filter((k) => !TPL[k].xmas || cfg.theme !== "default"); // Christmas templates only while a Christmas theme is on
   const vid = useRef<HTMLVideoElement>(null), stream = useRef<MediaStream | null>(null), cv = useRef<HTMLCanvasElement>(null);
@@ -59,8 +69,8 @@ export default function Photobooth() {
   const flash3 = (t: string) => { setMsg(t); setTimeout(() => setMsg(""), 3500); };
 
   useEffect(() => {
-    fetch("/api/settings", { cache: "no-store" }).then((r) => r.json()).then((s) => setCfg({ paymentEnabled: !!s.paymentEnabled, price: Number(s.price) || 0, price8: Number(s.price8) || 0, theme: String(s.theme || "default"), countdown: Number(s.countdown) || 3, qrisV: Number(s.qrisV) || 0 })).catch(() => {});
-    fetch("/api/templates", { cache: "no-store" }).then((r) => r.json()).then((j) => setExts(j.templates || [])).catch(() => {});
+    fetch("/api/settings", { cache: "no-store" }).then((r) => r.json()).then((s) => { setCfg({ paymentEnabled: !!s.paymentEnabled, price: Number(s.price) || 0, price8: Number(s.price8) || 0, theme: String(s.theme || "default"), countdown: Number(s.countdown) || 3, qrisV: Number(s.qrisV) || 0 }); if (s.qrisV) new Image().src = `/api/qris?v=${s.qrisV}`; /* warm the cache for offline use */ }).catch(() => {});
+    fetch("/api/templates", { cache: "no-store" }).then((r) => r.json()).then((j) => { const l: ExtTpl[] = j.templates || []; setExts(l); l.forEach((t) => loadExtImage(t).catch(() => {})); /* warm the cache for offline use */ }).catch(() => {});
   }, []);
 
   const stopCam = () => { stream.current?.getTracks().forEach((t) => t.stop()); stream.current = null; setCamReady(false); };
@@ -126,6 +136,7 @@ export default function Photobooth() {
           <svg width="34" height="34" viewBox="0 0 34 34"><rect width="34" height="34" rx="9" style={{ fill: "var(--color-violet-300)" }} /><path d="M19.5 5 9 19h7l-2 10 11-15h-7z" style={{ fill: "var(--color-neutral-950)" }} /></svg>
           <span><b className="block text-lg font-extrabold leading-none tracking-tight">FlashFrame</b><small className="mt-1 block text-[11px] tracking-widest text-neutral-400">by Cineflamma</small></span>
         </button>
+        {!online && <span className="rounded-full border border-amber-300/40 px-3 py-1 text-xs text-amber-200">Offline{pending ? ` · ${pending} menunggu sinkron` : ""}</span>}
         {si >= 0 && <nav className="flex gap-2 text-sm">{steps.map(([k, l], i) => <span key={k} className={`rounded-full border px-3 py-1 ${i === si ? "border-transparent bg-violet-300 font-bold text-neutral-950" : "border-white/15 text-neutral-400"} ${i !== si ? "max-sm:hidden" : ""}`}>{l}</span>)}</nav>}
       </header>
 
@@ -208,7 +219,7 @@ export default function Photobooth() {
                 <b>Hasil akhir</b>
                 <div className="mt-3 flex gap-2">{[[1, "Standar 1x"], [2, "Tinggi 2x"], [3, "Maks 3x"]].map(([k, l]) => <button key={k} onClick={() => setRes(+k)} className={`${btn} !px-3 ${res === k ? "!bg-violet-300 !text-neutral-950" : ""}`}>{l}</button>)}</div>
                 {sheet && <p className="mt-3 rounded-lg bg-white/5 p-3 text-xs text-neutral-300">Satu lembar 4R berisi 2 strip berbeda. Cetak di kertas 4x6 inch (portrait), lalu potong di tengah, di antara dua tanda kecil di tepi atas dan bawah.</p>}
-                <div className="mt-4 grid grid-cols-2 gap-2"><button className={pri} onClick={() => download("png")}>Download PNG</button><button className={pri} onClick={() => download("jpg")}>Download JPG</button><button className={btn} onClick={() => { if (sheet) { setPaper("4x6"); setLand(false); } setPrintOpen(true); }}>Print Photo</button><button className={btn} disabled={qrBusy} onClick={makeQR}>{qrBusy ? "Mengunggah…" : "QR Code"}</button></div>
+                <div className="mt-4 grid grid-cols-2 gap-2"><button className={pri} onClick={() => download("png")}>Download PNG</button><button className={pri} onClick={() => download("jpg")}>Download JPG</button><button className={btn} onClick={() => { if (sheet) { setPaper("4x6"); setLand(false); } setPrintOpen(true); }}>Print Photo</button><button className={btn} disabled={qrBusy || !online} onClick={makeQR}>{qrBusy ? "Mengunggah…" : online ? "QR Code" : "QR (butuh internet)"}</button></div>
                 {qr && <div className="mt-5 text-center"><p className="text-sm text-neutral-300">Scan untuk membuka dan mengunduh foto</p>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={qr.img} alt="QR Code" className="mx-auto my-3 w-52 rounded-xl bg-white p-2" /><a href={qr.url} target="_blank" className="break-all text-xs text-violet-300 underline">{qr.url}</a><p className="mt-2 text-xs text-neutral-400">Dihapus otomatis setelah 24 jam.</p></div>}
                 <div className="mt-5 flex gap-2"><button className={btn} onClick={() => next("edit")}>Kembali edit</button><button className={btn} onClick={() => { setPhotos([]); setQr(null); next(PAY_ON ? "pay" : "cap"); }}>Sesi baru</button></div>
               </div>
