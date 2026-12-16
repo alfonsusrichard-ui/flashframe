@@ -133,6 +133,7 @@ export default function Admin() {
       )}
       {tab === "set" && (
         <div className="mt-5 grid gap-5 md:grid-cols-2">
+          <InstagramCard onMsg={toast} />
           <QrisCard onMsg={toast} />
           <PinCard onMsg={toast} />
         </div>
@@ -292,4 +293,22 @@ function PinCard({ onMsg }: { onMsg: (m: string) => void }) {
       <p className="mt-3 text-xs text-neutral-400">Setelah 8 kali salah dari satu jaringan, PIN dikunci selama 5 menit.</p>
     </section>
   );
+}
+
+function InstagramCard({ onMsg }: { onMsg: (m: string) => void }) {
+  const [cfg, setCfg] = useState<{ enabled: boolean; v: number } | null>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const refresh = async () => setCfg(await api("/api/admin/instagram"));
+  useEffect(() => { refresh().catch(() => {}); }, []);
+  const run = async (init: RequestInit) => { setBusy(true); try { await api("/api/admin/instagram", init); await refresh(); setFile(null); onMsg("Instagram diperbarui."); } catch (e) { onMsg((e as Error).message); } finally { setBusy(false); } };
+  return <section className={card}>
+    <b>Follow Instagram sebelum foto</b>
+    <p className="mt-2 text-sm text-neutral-400">Konfirmasi mandiri tanpa PIN. Tidak memverifikasi follow secara otomatis.</p>
+    {cfg?.v ? <img src={`/api/instagram?v=${cfg.v}`} alt="Preview QR Instagram" className="my-4 w-40 rounded-xl bg-white p-2" /> : <p className="my-4 text-sm text-neutral-400">Belum ada QR Instagram.</p>}
+    <input type="file" accept="image/png" disabled={busy} className="block max-w-full text-sm" onChange={e => setFile(e.target.files?.[0] || null)} />
+    <button className={pri + " mt-3"} disabled={!file || busy} onClick={() => { if (!file) return; const fd = new FormData(); fd.append("file", file); run({ method: "POST", body: fd }); }}>Upload QR PNG</button>
+    <label className="mt-5 flex items-center gap-3"><input type="checkbox" checked={!!cfg?.enabled} disabled={!cfg?.v || busy} onChange={e => run({ method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: e.target.checked }) })} /> Wajib follow Instagram</label>
+    <p className="mt-2 text-xs text-neutral-400">Maksimal 1 MB. Nonaktifkan pembayaran untuk sesi tanpa PIN. Muat ulang photobooth setelah mengubah pengaturan.</p>
+  </section>;
 }

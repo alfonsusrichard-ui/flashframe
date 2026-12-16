@@ -80,3 +80,12 @@ export async function clear(key: string) {
   if (!redis) return;
   try { await redis.del(key); } catch {}
 }
+
+export type InstagramConfig = { enabled: boolean; url: string; v: number };
+export async function getInstagram(): Promise<InstagramConfig> {
+  return redis ? (await redis.get<InstagramConfig>("ff:instagram")) || { enabled: false, url: "", v: 0 } : { enabled: false, url: "", v: 0 };
+}
+export async function setInstagram(s: InstagramConfig) {
+  if (!redis) throw new Error("Redis belum terhubung.");
+  await redis.set("ff:instagram", s);
+}

@@ -7,7 +7,7 @@ import { renderSheet } from "@/lib/sheet";
 import PaymentGate from "./PaymentGate";
 import { enqueue, flush, queueSize } from "@/lib/offline";
 
-type View = "home" | "pay" | "cap" | "edit" | "exp";
+type View = "home" | "instagram" | "pay" | "cap" | "edit" | "exp";
 type ExtState = { t: ExtTpl; img: HTMLImageElement } | null;
 type Slot = { o: Opts; ext: ExtState };
 const PAPER: Record<string, [number, number]> = { "2x6": [2, 6], "4x6": [4, 6], A4: [8.27, 11.69] };
@@ -36,7 +36,9 @@ export default function Photobooth() {
   const [paper, setPaper] = useState("4x6");
   const [land, setLand] = useState(false);
   // runtime settings (admin dashboard) with env fallback until the fetch returns
-  const [cfg, setCfg] = useState({ paymentEnabled: process.env.NEXT_PUBLIC_PAYMENT_ENABLED === "true", price: Number(process.env.NEXT_PUBLIC_PRICE || 0), price8: Number(process.env.NEXT_PUBLIC_PRICE8 || 0), theme: "default", countdown: 3, qrisV: 0 });
+  const [cfg, setCfg] = useState({ paymentEnabled: process.env.NEXT_PUBLIC_PAYMENT_ENABLED === "true", price: Number(process.env.NEXT_PUBLIC_PRICE || 0), price8: Number(process.env.NEXT_PUBLIC_PRICE8 || 0), theme: "default", countdown: 3, qrisV: 0, instagramEnabled: false, instagramV: 0 });
+  const [settingsReady, setSettingsReady] = useState(false);
+  const [igLoaded, setIgLoaded] = useState(false);
   const [exts, setExts] = useState<ExtTpl[]>([]);
   // One template slot per strip. In the 8-photo package each strip can have its own template.
   const [slots, setSlots] = useState<[Slot, Slot]>([{ o: defaults("classic"), ext: null }, { o: defaults("classic"), ext: null }]);
@@ -69,7 +71,7 @@ export default function Photobooth() {
   const flash3 = (t: string) => { setMsg(t); setTimeout(() => setMsg(""), 3500); };
 
   useEffect(() => {
-    fetch("/api/settings", { cache: "no-store" }).then((r) => r.json()).then((s) => { setCfg({ paymentEnabled: !!s.paymentEnabled, price: Number(s.price) || 0, price8: Number(s.price8) || 0, theme: String(s.theme || "default"), countdown: Number(s.countdown) || 3, qrisV: Number(s.qrisV) || 0 }); if (s.qrisV) new Image().src = `/api/qris?v=${s.qrisV}`; /* warm the cache for offline use */ }).catch(() => {});
+    fetch("/api/settings", { cache: "no-store" }).then((r) => r.json()).then((s) => { setCfg({ paymentEnabled: !!s.paymentEnabled, price: Number(s.price) || 0, price8: Number(s.price8) || 0, theme: String(s.theme || "default"), countdown: Number(s.countdown) || 3, qrisV: Number(s.qrisV) || 0, instagramEnabled: !!s.instagramEnabled, instagramV: Number(s.instagramV) || 0 }); setSettingsReady(true); if (s.qrisV) new Image().src = `/api/qris?v=${s.qrisV}`; /* warm the cache for offline use */ }).catch(() => {});
     fetch("/api/templates", { cache: "no-store" }).then((r) => r.json()).then((j) => { const l: ExtTpl[] = j.templates || []; setExts(l); l.forEach((t) => loadExtImage(t).catch(() => {})); /* warm the cache for offline use */ }).catch(() => {});
   }, []);
 
@@ -145,7 +147,7 @@ export default function Photobooth() {
           <section className="py-14 text-center">
             <h1 className="mx-auto max-w-3xl text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-6xl">Capture Your Moments, Frame Your Memories.</h1>
             <p className="mx-auto my-6 max-w-xl text-lg leading-relaxed text-neutral-400">Photobooth digital di browser. Ambil foto dengan webcam, pilih template, edit, lalu cetak, unduh, atau bagikan lewat QR Code.</p>
-            <button className={pri + " rounded-full px-8 py-4 text-lg"} onClick={() => next(PAY_ON ? "pay" : "cap")}>Start Photobooth</button>
+            <button className={pri + " rounded-full px-8 py-4 text-lg"} disabled={!settingsReady && online} onClick={() => { setIgLoaded(false); setN(4); setPhotos([]); next(cfg.instagramEnabled ? "instagram" : PAY_ON ? "pay" : "cap"); }}>Start Photobooth</button>
             <TemplateRow keys={visibleKeys} />
             <div className="mt-12 grid gap-3 text-left sm:grid-cols-2 lg:grid-cols-3">
               {[["Kamera langsung", "Countdown 3-2-1, flash, dan 3 atau 4 foto berurutan."], ["Editor live", "Brightness, contrast, saturation, warmth, filter, teks, tanggal."], ["PNG dan JPG", "Ekspor 1x sampai 3x dari Canvas, sudah digabung dengan template."], ["Print", "Preview untuk 2x6, 4x6, dan A4, portrait atau landscape."], ["QR Code", "Tautan unduhan unik di server, bisa dipindai dari ponsel."], ["Privasi", "File dihapus otomatis 24 jam setelah dibuat."]].map(([t, d]) => <div key={t} className="rounded-2xl border border-white/10 bg-white/5 p-5"><h3 className="font-bold">{t}</h3><p className="mt-1 text-sm text-neutral-400">{d}</p></div>)}
@@ -153,6 +155,17 @@ export default function Photobooth() {
           </section>
         )}
 
+        {view === "instagram" && (
+          <section className="mx-auto max-w-lg rounded-3xl border border-white/10 bg-white/5 p-8 text-center">
+            <p className="text-sm font-bold uppercase tracking-widest text-violet-300">Before you capture</p>
+            <h1 className="mt-3 text-3xl font-extrabold">Follow Instagram dulu!</h1>
+            <p className="mt-3 text-neutral-400">Scan QR dengan HP, buka Instagram, lalu follow akun kami sebelum mulai foto.</p>
+            {cfg.instagramV > 0 && <img src={`/api/instagram?v=${cfg.instagramV}`} alt="QR Instagram" onLoad={() => setIgLoaded(true)} onError={() => setIgLoaded(false)} className="mx-auto my-6 w-64 max-w-full rounded-2xl bg-white p-3" />}
+            {!igLoaded && <p className="my-3 text-sm text-amber-200">QR belum tersedia. Kembali dan coba lagi.</p>}
+            <button disabled={!igLoaded} className={pri + " w-full"} onClick={() => next(PAY_ON ? "pay" : "cap")}>Saya Sudah Follow</button>
+            <button className={btn + " mt-3 w-full"} onClick={() => next("home")}>Kembali</button>
+          </section>
+        )}
         {view === "pay" && <PaymentGate prices={{ single: cfg.price, double: cfg.price8 }} qrisSrc={cfg.qrisV ? `/api/qris?v=${cfg.qrisV}` : "/qris.png"} onPaid={(_, p) => { setN(p === "double" ? 8 : 4); setPhotos([]); next("cap"); }} onBack={() => next("home")} />}
 
         {view === "cap" && (
