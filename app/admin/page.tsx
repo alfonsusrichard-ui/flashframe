@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TPL, TplKey } from "@/lib/render";
 import { chromaKey, detectSlots, fit } from "@/lib/slots";
+import ProAdmin from "@/components/ProAdmin";
 import { THEMES } from "@/lib/themes";
 
 type Day = { date: string } & Record<string, number | string>;
@@ -100,6 +101,7 @@ export default function Admin() {
         </section>
       )}
 
+      {tab === "set" && <ProAdmin />}
       {tab === "set" && (
         <section className={card + " ff-enter mt-6"}>
           <b>Pembayaran</b>

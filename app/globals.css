@@ -69,3 +69,9 @@ html[data-theme="emas"]   { --color-violet-300: #f2c94c; --color-neutral-950: #1
   .ff-shutter { opacity: 0; }
   button { transition: none !important; }
 }
+/* V4 shutter: explicit stacking, visible independently of decorative motion. */
+@keyframes ff-shutter-v4 { 0%,25% { opacity:.72; } 100% { opacity:0; } }
+.ff-camera .ff-shutter { z-index:30; animation:ff-shutter-v4 320ms ease-out both; }
+@media(prefers-reduced-motion:reduce){.ff-camera .ff-shutter{animation:none;opacity:0;}}
+[data-ff-motion=off] .ff-enter,[data-ff-motion=off] .ff-home > *,[data-ff-motion=off] .ff-count,[data-ff-motion=off] .ff-thumb-enter,[data-ff-motion=off] .ff-instagram img {animation:none!important;transition:none!important;}
+.ff-attract > button { box-shadow:0 0 30px color-mix(in srgb,var(--event-accent) 35%,transparent); }

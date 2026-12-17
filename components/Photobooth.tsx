@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { proDefaults, readPro, record, makeGif, saveFile } from "@/lib/pro";
 import QRCode from "qrcode";
 import { render, defaults, TPL, Opts, TplKey } from "@/lib/render";
 import { renderExt, loadExtImage, ExtTpl } from "@/lib/renderExt";
@@ -7,7 +8,7 @@ import { renderSheet } from "@/lib/sheet";
 import PaymentGate from "./PaymentGate";
 import { enqueue, flush, queueSize } from "@/lib/offline";
 
-type View = "home" | "instagram" | "pay" | "cap" | "edit" | "exp";
+type View = "home" | "instagram" | "pay" | "cap" | "edit" | "exp" | "thanks";
 type ExtState = { t: ExtTpl; img: HTMLImageElement } | null;
 type Slot = { o: Opts; ext: ExtState };
 const PAPER: Record<string, [number, number]> = { "2x6": [2, 6], "4x6": [4, 6], A4: [8.27, 11.69] };
@@ -19,6 +20,15 @@ const toBlob = (c: HTMLCanvasElement, type: string, q?: number) => new Promise<B
 const track = (e: string, tpl?: string) => { fetch("/api/track", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ e, tpl }), keepalive: true }).catch(() => enqueue({ k: "track", e, tpl, ts: Date.now() })); };
 
 export default function Photobooth() {
+  const [pro,setPro]=useState(proDefaults);
+  const [filter,setFilter]=useState("none");
+  const [device,setDevice]=useState("");
+  const [gifBusy,setGifBusy]=useState(false);
+  const [mark,setMark]=useState<HTMLImageElement|null>(null);
+  const audio=useRef<AudioContext|null>(null);
+  useEffect(()=>{setPro(readPro());},[]);
+  useEffect(()=>{document.documentElement.dataset.ffMotion=pro.motion?"on":"off"; if(!pro.watermark){setMark(null);return;} const im=new Image();im.onload=()=>setMark(im);im.src=pro.watermark;return()=>{im.onload=null;};},[pro.motion,pro.watermark]);
+  const tone=(hz:number)=>{if(!pro.sound)return;try{const a=audio.current ||= new AudioContext();void a.resume().catch(()=>{});const o=a.createOscillator(),g=a.createGain();o.frequency.value=hz;g.gain.setValueAtTime(.045,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.12);o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+.13);}catch{}};
   const [view, setView] = useState<View>("home");
   const [n, setN] = useState(4);
   const [photos, setPhotos] = useState<HTMLCanvasElement[]>([]);
@@ -70,7 +80,7 @@ export default function Photobooth() {
   const pageStyle = useRef<HTMLStyleElement | null>(null);
 
   const used = useCallback(() => (o.tpl === "custom" ? photos.slice(0, Math.min(o.use, photos.length)) : photos), [o.tpl, o.use, photos]);
-  const paint = useCallback((c: HTMLCanvasElement, sc: number) => { if (sheet && photos.length >= 8) { const b = slots[diff ? 1 : 0]; renderSheet(c, sc, photos, slots[0].o, slots[0].ext, b.o, b.ext); } else if (ext) renderExt(c, sc, photos, o, ext.t, ext.img); else render(c, sc, used(), o); }, [sheet, ext, photos, o, used, slots, diff]);
+  const paint = useCallback((c: HTMLCanvasElement, sc: number) => { if (sheet && photos.length >= 8) { const b = slots[diff ? 1 : 0]; renderSheet(c, sc, photos, slots[0].o, slots[0].ext, b.o, b.ext); } else if (ext) renderExt(c, sc, photos, o, ext.t, ext.img); else render(c, sc, used(), o); if(mark){const w=Math.min(c.width*.18,mark.width*sc),h=w*mark.height/mark.width;c.getContext("2d")!.drawImage(mark,c.width-w-12,c.height-h-12,w,h);} }, [sheet, ext, photos, o, used, slots, diff,mark]);
   const final = (sc: number) => { const c = document.createElement("canvas"); paint(c, sc); return c; };
   const tplKey = ext ? "ext:" + ext.t.id : o.tpl;
   const flash3 = (t: string) => { setMsg(t); setTimeout(() => setMsg(""), 3500); };
@@ -98,7 +108,7 @@ export default function Photobooth() {
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("Browser tidak mendukung kamera (butuh HTTPS).");
       const s = await navigator.mediaDevices.getUserMedia({ video: { deviceId: id ? { exact: id } : undefined, facingMode: id ? undefined : "user", width: { ideal: 1920 }, height: { ideal: 1080 }, aspectRatio: { ideal: 16 / 9 } }, audio: false });
-      stream.current = s; if (vid.current) { vid.current.srcObject = s; await vid.current.play(); await wait(500); }
+      stream.current = s; setDevice(s.getVideoTracks()[0]?.getSettings().deviceId || ""); if (vid.current) { vid.current.srcObject = s; await vid.current.play(); await wait(500); }
       setCams((await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput")); setCamReady(true);
     } catch (e) {
       const err = e as Error;
@@ -108,9 +118,9 @@ export default function Photobooth() {
   useEffect(() => { if (view === "cap") openCam(); else stopCam(); return stopCam; }, [view, openCam]);
   useEffect(() => { if (cv.current && photos.length && (view === "edit" || view === "exp")) paint(cv.current, 0.6); }, [view, photos, o, paint]);
 
-  const grab = () => { const v = vid.current!, c = document.createElement("canvas"); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext("2d")!.drawImage(v, 0, 0); return c; };
-  const shot = async () => { for (let k = cfg.countdown; k > 0; k--) { setCount(k); await wait(1000); } setCount(0); setFlash(true); setTimeout(() => setFlash(false), 450); return grab(); };
-  const capture = async () => { if (busy || !camReady) return; setBusy(true); try { let cur = photos.slice(); while (cur.length < n) { cur = [...cur, await shot()]; setPhotos(cur); await wait(600); } } finally { setBusy(false); } };
+  const grab = () => { const v = vid.current!, c = document.createElement("canvas"); c.width = v.videoWidth; c.height = v.videoHeight; const x=c.getContext("2d")!; x.filter=filter; x.drawImage(v, 0, 0); return c; };
+  const shot = async () => { for (let k = cfg.countdown; k > 0; k--) { setCount(k); tone(660); await wait(1000); } setCount(0); const photo=grab(); tone(240); if(pro.flash){setFlash(true); setTimeout(() => setFlash(false), 340);} return photo; };
+  const capture = async () => { if (busy || !camReady) return; tone(440); setBusy(true); try { let cur = photos.slice(); while (cur.length < n) { cur = [...cur, await shot()]; setPhotos(cur); await wait(600); } } finally { setBusy(false); } };
   const retake = async (i: number) => { if (busy || !camReady) return; setBusy(true); try { const c = await shot(); setPhotos((p) => p.map((x, k) => (k === i ? c : x))); } finally { setBusy(false); } };
 
   const set = <K extends keyof Opts>(k: K, v: Opts[K]) => setO((p) => ({ ...p, [k]: v }));
@@ -139,33 +149,37 @@ export default function Photobooth() {
     if (!pageStyle.current) { pageStyle.current = document.createElement("style"); document.head.append(pageStyle.current); }
     const sz = paper === "A4" ? "A4" : PAPER[paper].map((v) => v + "in").join(" ");
     pageStyle.current.textContent = `@page{size:${sz} ${land ? "landscape" : "portrait"};margin:0}`;
-    track("print", tplKey);
+    track("print", tplKey); try{localStorage.setItem("ff:prints",String(Number(localStorage.getItem("ff:prints")||0)+1));}catch{}
     setTimeout(() => window.print(), 100);
   };
   const [pw, ph] = land ? [PAPER[paper][1], PAPER[paper][0]] : PAPER[paper];
   const next = (v: View) => { if (v !== "cap" && document.fullscreenElement === captureArea.current && document.fullscreenElement) void document.exitFullscreen().catch(() => {}); setView(v); window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); };
+  const reset=()=>{setPhotos([]);setQr(null);setIgLoaded(false);setPrintOpen(false);setFilter("none");setSlots([{o:defaults("classic"),ext:null},{o:defaults("classic"),ext:null}]);setDiff(false);setActive(0);next("home");};
+  useEffect(()=>{if(view==="home"||busy||qrBusy||gifBusy||printOpen||view==="pay")return;let t:ReturnType<typeof setTimeout>;const arm=()=>{clearTimeout(t);const sec=view==="thanks"?8:pro.idle;if(sec>0)t=setTimeout(reset,sec*1000);};arm();window.addEventListener("pointerdown",arm);window.addEventListener("keydown",arm);return()=>{clearTimeout(t);window.removeEventListener("pointerdown",arm);window.removeEventListener("keydown",arm);};},[view,busy,qrBusy,gifBusy,printOpen,pro.idle]);
+  useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.repeat||/INPUT|SELECT|TEXTAREA|BUTTON/.test((e.target as HTMLElement)?.tagName||""))return;if(view==="cap"&&!busy&&e.code==="Space"){e.preventDefault();void capture();}if(view==="cap"&&e.key.toLowerCase()==="f")void toggleFullscreen();};window.addEventListener("keydown",key);return()=>window.removeEventListener("keydown",key);});
+  const gif=async(b:boolean)=>{setGifBusy(true);try{saveFile(await makeGif(photos,b),`flashframe-${b?"boomerang":"gif"}.gif`);}catch{flash3("GIF gagal dibuat.");}finally{setGifBusy(false);}};
   const steps: [View, string][] = [["cap", "1 Capture"], ["edit", "2 Customize"], ["exp", "3 Export"]];
   const si = steps.findIndex(([k]) => k === view);
   const sliders = ext ? SLIDERS.filter((s) => s[0] !== "gap" && s[0] !== "bd") : SLIDERS;
 
   return (
     <>
-      <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-white/10 bg-neutral-950/70 px-5 py-3 backdrop-blur">
+      <header className={`sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-white/10 bg-neutral-950/70 px-5 py-3 backdrop-blur ${pro.kiosk && view === "home" ? "hidden" : ""}`}>
         <button disabled={busy} onClick={() => next("home")} className="flex items-center gap-2.5 text-left" aria-label="FlashFrame by Cineflamma">
           <svg width="34" height="34" viewBox="0 0 34 34"><rect width="34" height="34" rx="9" style={{ fill: "var(--color-violet-300)" }} /><path d="M19.5 5 9 19h7l-2 10 11-15h-7z" style={{ fill: "var(--color-neutral-950)" }} /></svg>
           <span><b className="block text-lg font-extrabold leading-none tracking-tight">FlashFrame</b><small className="mt-1 block text-[11px] tracking-widest text-neutral-400">by Cineflamma</small></span>
         </button>
-        {!online && <span className="rounded-full border border-amber-300/40 px-3 py-1 text-xs text-amber-200">Offline{pending ? ` · ${pending} menunggu sinkron` : ""}</span>}
+        {online && <span className="text-xs text-green-300">Online</span>}{!online && <span className="rounded-full border border-amber-300/40 px-3 py-1 text-xs text-amber-200">Offline{pending ? ` · ${pending} menunggu sinkron` : ""}</span>}
         {si >= 0 && <nav className="flex gap-2 text-sm">{steps.map(([k, l], i) => <span key={k} className={`rounded-full border px-3 py-1 ${i === si ? "border-transparent bg-violet-300 font-bold text-neutral-950" : "border-white/15 text-neutral-400"} ${i !== si ? "max-sm:hidden" : ""}`}>{l}</span>)}</nav>}
       </header>
 
       <main className={view === "cap" ? "w-full px-3 pb-6 pt-3 sm:px-5" : "mx-auto max-w-6xl px-5 pb-16 pt-6"}>
         {view === "home" && (
-          <section className="ff-enter ff-home py-14 text-center">
+          <section className={`ff-enter ff-home py-14 text-center ${pro.attract?"ff-attract":""}`} style={{"--event-accent":pro.color} as React.CSSProperties}>{pro.logo&&<img src={pro.logo} alt="Logo event" className="mx-auto mb-5 max-h-28"/>}{pro.event&&<h2 className="mb-4 text-2xl font-bold" style={{color:pro.color}}>{pro.event}</h2>}
             <h1 className="mx-auto max-w-3xl text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-6xl">Capture Your Moments, Frame Your Memories.</h1>
             <p className="mx-auto my-6 max-w-xl text-lg leading-relaxed text-neutral-400">Photobooth digital di browser. Ambil foto dengan webcam, pilih template, edit, lalu cetak, unduh, atau bagikan lewat QR Code.</p>
-            <button className={pri + " rounded-full px-8 py-4 text-lg"} disabled={!settingsReady && online} onClick={() => { setIgLoaded(false); setN(4); setPhotos([]); next(cfg.instagramEnabled ? "instagram" : PAY_ON ? "pay" : "cap"); }}>Start Photobooth</button>
-            <TemplateRow keys={visibleKeys} />
+            <button className={pri + " rounded-full px-8 py-4 text-lg"} disabled={!settingsReady && online} onClick={() => { setIgLoaded(false); setN(4); setPhotos([]); next(cfg.instagramEnabled ? "instagram" : PAY_ON ? "pay" : "cap"); }}>{pro.attract?"Tap to Start":"Start Photobooth"}</button>
+            {!pro.kiosk && <TemplateRow keys={visibleKeys} />}
             <div className="mt-12 grid gap-3 text-left sm:grid-cols-2 lg:grid-cols-3">
               {[["Kamera langsung", "Countdown 3-2-1, flash, dan 3 atau 4 foto berurutan."], ["Editor live", "Brightness, contrast, saturation, warmth, filter, teks, tanggal."], ["PNG dan JPG", "Ekspor 1x sampai 3x dari Canvas, sudah digabung dengan template."], ["Print", "Preview untuk 2x6, 4x6, dan A4, portrait atau landscape."], ["QR Code", "Tautan unduhan unik di server, bisa dipindai dari ponsel."], ["Privasi", "File dihapus otomatis 24 jam setelah dibuat."]].map(([t, d]) => <div key={t} className="rounded-2xl border border-white/10 bg-white/5 p-5"><h3 className="font-bold">{t}</h3><p className="mt-1 text-sm text-neutral-400">{d}</p></div>)}
             </div>
@@ -189,18 +203,18 @@ export default function Photobooth() {
           <section ref={captureArea} className="ff-capture">
             <div>
               <div className="ff-camera relative overflow-hidden rounded-2xl border border-white/10 bg-black">
-                <video ref={vid} playsInline muted className="h-full w-full object-contain" />
+                <video ref={vid} style={{filter}} playsInline muted className="h-full w-full object-contain" />
                 <span className="absolute left-3 top-3 rounded-full bg-black/70 px-3 py-1 text-xs">LIVE · {photos.length}/{n}</span>
                 <button className="absolute right-3 top-3 z-10 rounded-lg bg-black/70 px-3 py-2 text-sm" onClick={toggleFullscreen}>{fullScreen ? "Keluar fullscreen" : "⛶ Fullscreen"}</button>
                 {count > 0 && <div key={count} className="ff-count absolute inset-0 flex items-center justify-center text-[clamp(80px,22vw,180px)] font-extrabold text-white drop-shadow-2xl">{count}</div>}
-                {flash && <div className="ff-shutter pointer-events-none absolute inset-0 bg-white" />}
+                {flash && <div className="ff-shutter pointer-events-none absolute inset-0 z-30 bg-white" />}
                 {!camReady && <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-neutral-300">{camErr || <span className="ff-loading">Menyiapkan kamera. Izinkan akses kamera di dialog browser.</span>}{camErr && <button className={pri} onClick={() => openCam()}>Coba lagi</button>}</div>}
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
                   {!PAY_ON && [3, 4, 8].map((k) => <button key={k} disabled={busy} className={`${btn} ${n === k ? "!border-transparent !bg-violet-300 !text-neutral-950" : ""}`} onClick={() => { setN(k); setPhotos((p) => p.slice(0, k)); }}>{k === 8 ? "8 foto (2 strip)" : `${k} foto`}</button>)}
                   {PAY_ON && <span className="rounded-xl border border-white/15 px-4 py-2.5 text-sm text-neutral-300">{sheet ? "Paket 2 strip (8 foto)" : "Paket 1 strip (4 foto)"}</span>}
-                  {cams.length > 1 && <select disabled={busy} aria-label="Pilih kamera" className="rounded-xl border border-white/15 bg-neutral-900 px-3 py-2.5" onChange={(e) => openCam(e.target.value)}>{cams.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Kamera ${i + 1}`}</option>)}</select>}
+                  <select aria-label="Filter kamera" disabled={busy} value={filter} onChange={e=>setFilter(e.target.value)} className="rounded-xl bg-neutral-900 p-3">{[["none","Original"],["grayscale(1)","B&W"],["sepia(.65)","Vintage"],["saturate(1.4)","Vivid"],["sepia(.2) saturate(1.2)","Warm"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>{cams.length > 0 && <select value={device} disabled={busy} aria-label="Pilih kamera" className="rounded-xl border border-white/15 bg-neutral-900 px-3 py-2.5" onChange={(e) => openCam(e.target.value)}>{cams.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Kamera ${i + 1}`}</option>)}</select>}
                 </div>
                 {photos.length < n && <button className={pri} disabled={!camReady || busy} onClick={capture}>{photos.length ? "Lanjut capture" : "Capture"}</button>}
               </div>
@@ -211,11 +225,12 @@ export default function Photobooth() {
                 {Array.from({ length: n }, (_, i) => <div key={i} className="ff-photo-thumb relative aspect-video overflow-hidden rounded-lg border border-dashed border-white/20 bg-white/5">{photos[i] && <><ThumbCanvas src={photos[i]} /><button disabled={busy} onClick={() => retake(i)} className="absolute bottom-1 right-1 rounded-md bg-black/70 px-2 py-0.5 text-[11px]">Retake</button></>}</div>)}
               </div>
               <p className="my-4 text-sm text-neutral-400">Foto diproses di perangkat Anda sampai Anda memilih QR Code.</p>
-              <div className="flex gap-2"><button className={btn} disabled={busy || !photos.length} onClick={() => setPhotos([])}>Retake semua</button><button className={pri} disabled={busy || photos.length < n} onClick={() => { track("session"); next("edit"); }}>Continue</button></div>
+              <div className="flex gap-2"><button className={btn} disabled={busy || !photos.length} onClick={() => setPhotos([])}>Retake semua</button><button className={pri} disabled={busy || photos.length < n} onClick={() => { track("session"); record({time:Date.now(),photos:photos.length,event:pro.event}); next("edit"); }}>Continue</button></div>
             </div>
           </section>
         )}
 
+        {view === "thanks" && <section className="ff-enter py-24 text-center"><h1 className="text-5xl font-bold">Terima kasih!</h1><p className="my-5">{pro.event || "FlashFrame by Cineflamma"} · Kembali otomatis dalam 8 detik.</p><button className={pri} onClick={reset}>Kembali sekarang</button></section>}
         {(view === "edit" || view === "exp") && (
           <section className="ff-enter grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(300px,1fr)]">
             <div className="sticky top-20 flex justify-center self-start rounded-2xl border border-white/10 bg-white/5 p-5"><canvas ref={cv} className="h-auto max-h-[74vh] max-w-full shadow-2xl" /></div>
@@ -252,8 +267,8 @@ export default function Photobooth() {
                 <div className="mt-3 flex gap-2">{[[1, "Standar 1x"], [2, "Tinggi 2x"], [3, "Maks 3x"]].map(([k, l]) => <button key={k} onClick={() => setRes(+k)} className={`${btn} !px-3 ${res === k ? "!bg-violet-300 !text-neutral-950" : ""}`}>{l}</button>)}</div>
                 {sheet && <p className="mt-3 rounded-lg bg-white/5 p-3 text-xs text-neutral-300">Satu lembar 4R berisi 2 strip berbeda. Cetak di kertas 4x6 inch (portrait), lalu potong di tengah, di antara dua tanda kecil di tepi atas dan bawah.</p>}
                 <div className="mt-4 grid grid-cols-2 gap-2"><button className={pri} onClick={() => download("png")}>Download PNG</button><button className={pri} onClick={() => download("jpg")}>Download JPG</button><button className={btn} onClick={() => { if (sheet) { setPaper("4x6"); setLand(false); } setPrintOpen(true); }}>Print Photo</button><button className={btn} disabled={qrBusy || !online} onClick={makeQR}>{qrBusy ? "Mengunggah…" : online ? "QR Code" : "QR (butuh internet)"}</button></div>
-                {qr && <div className="mt-5 text-center"><p className="text-sm text-neutral-300">Scan untuk membuka dan mengunduh foto</p>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={qr.img} alt="QR Code" className="mx-auto my-3 w-52 rounded-xl bg-white p-2" /><a href={qr.url} target="_blank" className="break-all text-xs text-violet-300 underline">{qr.url}</a><p className="mt-2 text-xs text-neutral-400">Dihapus otomatis setelah 24 jam.</p></div>}
-                <div className="mt-5 flex gap-2"><button className={btn} onClick={() => next("edit")}>Kembali edit</button><button className={btn} onClick={() => { setPhotos([]); setQr(null); setIgLoaded(false); setN(4); next(cfg.instagramEnabled ? "instagram" : PAY_ON ? "pay" : "cap"); }}>Sesi baru</button></div>
+                <div className="mt-3 flex gap-2"><button className={btn} disabled={gifBusy} onClick={()=>gif(false)}>GIF</button><button className={btn} disabled={gifBusy} onClick={()=>gif(true)}>Boomerang GIF</button></div>{qr && <div className="mt-5 text-center"><p className="text-sm text-neutral-300">Scan untuk membuka dan mengunduh foto</p>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={qr.img} alt="QR Code" className="mx-auto my-3 w-52 rounded-xl bg-white p-2" /><a href={qr.url} target="_blank" className="break-all text-xs text-violet-300 underline">{qr.url}</a><p className="mt-2 text-xs text-neutral-400">Dihapus otomatis setelah 24 jam.</p></div>}
+                <div className="mt-5 flex gap-2"><button className={btn} onClick={() => next("edit")}>Kembali edit</button><button className={btn} disabled={gifBusy||qrBusy} onClick={() => next("thanks")}>Selesai</button></div>
               </div>
             )}
           </section>
