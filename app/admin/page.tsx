@@ -26,6 +26,7 @@ export default function Admin() {
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [pw, setPw] = useState("");
   const [err, setErr] = useState("");
+  const [category, setCategory] = useState("payment");
   const [tab, setTab] = useState<"stat" | "set" | "tpl">("stat");
   const [days, setDays] = useState(7);
   const [stats, setStats] = useState<Stats | null>(null);
@@ -101,8 +102,9 @@ export default function Admin() {
         </section>
       )}
 
-      {tab === "set" && <ProAdmin />}
-      {tab === "set" && (
+      {tab === "set" && <nav className="ff-settings-nav" aria-label="Kategori pengaturan">{[["payment","Pembayaran"],["instagram","Instagram"],["camera","Kamera"],["branding","Tema & Branding"],["kiosk","Kiosk & Sesi"],["sound","Suara & Animasi"],["backup","Backup & Restore"],["history","Riwayat lokal"],["offline","Mode Offline"]].map(([id,label])=><button key={id} aria-pressed={category===id} onClick={()=>setCategory(id)}>{label}</button>)}</nav>}
+      {tab === "set" && <ProAdmin category={category} />}
+      {tab === "set" && category === "payment" && (
         <section className={card + " ff-enter mt-6"}>
           <b>Pembayaran</b>
           <label className="mt-4 flex items-center gap-3"><input type="checkbox" className="h-5 w-5" checked={cfg.paymentEnabled} onChange={(e) => saveCfg({ ...cfg, paymentEnabled: e.target.checked })} /> <span>Wajib bayar sebelum foto ({cfg.paymentEnabled ? "aktif" : "nonaktif"})</span></label>
@@ -117,14 +119,14 @@ export default function Admin() {
         </section>
       )}
 
-      {tab === "set" && (
+      {tab === "set" && category === "camera" && (
         <section className={card + " ff-enter mt-5"}>
           <b>Timer capture</b>
           <p className="mt-1 text-sm text-neutral-400">Hitung mundur sebelum tiap foto diambil, dalam detik.</p>
           <div className="mt-3 flex flex-wrap gap-2">{[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <button key={n} onClick={() => saveCfg({ ...cfg, countdown: n })} className={`${btn} !px-3.5 ${cfg.countdown === n ? "!border-transparent !bg-violet-300 !text-neutral-950" : ""}`}>{n}</button>)}</div>
         </section>
       )}
-      {tab === "set" && (
+      {tab === "set" && category === "branding" && (
         <section className={card + " ff-enter mt-5"}>
           <b>Tema website</b>
           <p className="mt-1 text-sm text-neutral-400">Klik untuk mengganti. Pengunjung melihat tema baru saat memuat ulang halaman. Template photobooth Natal ikut muncul selama tema Natal aktif.</p>
@@ -136,13 +138,13 @@ export default function Admin() {
             </button>))}</div>
         </section>
       )}
-      {tab === "set" && (
+      {tab === "set" && ["instagram","payment"].includes(category) && (
         <div className="ff-enter mt-5 grid gap-5 md:grid-cols-2">
-          <InstagramCard onMsg={toast} />
-          <QrisCard onMsg={toast} />
-          <PinCard onMsg={toast} />
+          {category === "instagram" && <InstagramCard onMsg={toast} />}
+          {category === "payment" && <><QrisCard onMsg={toast} /><PinCard onMsg={toast} /></>}
         </div>
       )}
+      {tab === "set" && category === "offline" && <section className={card + " mt-5"}><b>Persiapan offline</b><p className="mt-2 text-sm">Buka booth saat online, muat template dan QR Instagram, lalu uji satu sesi tanpa internet. Pengaturan lokal tetap tersedia pada browser yang sama.</p></section>}
       {tab === "tpl" && (
         <section className="ff-enter mt-6 space-y-5">
           <Uploader onSaved={() => { toast("Template ditambahkan."); load(); }} onError={toast} />
