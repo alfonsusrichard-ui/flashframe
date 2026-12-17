@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { proDefaults, readPro, record, makeGif, saveFile } from "@/lib/pro";
+import { proDefaults, normalizePro, makeGif, saveFile } from "@/lib/pro";
 import QRCode from "qrcode";
 import { render, defaults, TPL, Opts, TplKey } from "@/lib/render";
 import { renderExt, loadExtImage, ExtTpl } from "@/lib/renderExt";
@@ -18,7 +18,7 @@ const btn = "rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 font-semib
 const pri = "rounded-xl bg-violet-300 px-4 py-2.5 font-extrabold text-neutral-950 transition hover:brightness-110 disabled:opacity-40";
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const toBlob = (c: HTMLCanvasElement, type: string, q?: number) => new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("Gagal membuat gambar."))), type, q));
-const track = (e: string, tpl?: string) => { fetch("/api/track", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ e, tpl }), keepalive: true }).catch(() => enqueue({ k: "track", e, tpl, ts: Date.now() })); };
+const track = (e: string, tpl?: string, photos?: number, event?: string) => { fetch("/api/track", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ e, tpl, photos, event }), keepalive: true }).then(r=>{if(!r.ok)throw Error();}).catch(() => enqueue({ k: "track", e, tpl, photos, event, ts: Date.now() })); };
 
 export default function Photobooth() {
   const [pro,setPro]=useState(proDefaults);
@@ -27,7 +27,7 @@ export default function Photobooth() {
   const [gifBusy,setGifBusy]=useState(false);
   const [mark,setMark]=useState<HTMLImageElement|null>(null);
   const audio=useRef<AudioContext|null>(null);
-  useEffect(()=>{setPro(readPro());},[]);
+
   useEffect(()=>{document.documentElement.dataset.ffMotion=pro.motion?"on":"off"; if(!pro.watermark){setMark(null);return;} const im=new Image();im.onload=()=>setMark(im);im.src=pro.watermark;return()=>{im.onload=null;};},[pro.motion,pro.watermark]);
   const tone=(hz:number)=>{if(!pro.sound||!pro.volume)return;try{const a=audio.current ||= new AudioContext();void a.resume().catch(()=>{});const o=a.createOscillator(),g=a.createGain();o.frequency.value=hz;g.gain.setValueAtTime(Math.max(.002,pro.volume/100*.1),a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.12);o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+.13);}catch{}};
   const [remaining,setRemaining]=useState(0);
@@ -99,19 +99,19 @@ export default function Photobooth() {
   const flash3 = (t: string) => { setMsg(t); setTimeout(() => setMsg(""), 3500); };
 
   useEffect(() => {
-    fetch("/api/settings", { cache: "no-store" }).then((r) => { if (!r.ok) throw new Error("Settings unavailable"); return r.json(); }).then((s) => { try { localStorage.setItem("ff:settings-cache", JSON.stringify(s)); } catch {} return s; }).catch(() => { const saved = localStorage.getItem("ff:settings-cache"); if (!saved) throw new Error("No cached settings"); return JSON.parse(saved); }).then((s) => { setCfg({ singleEnabled: s.singleEnabled !== false, paymentEnabled: !!s.paymentEnabled, price: Number(s.price) || 0, price8: Number(s.price8) || 0, theme: String(s.theme || "default"), countdown: Number(s.countdown) || 3, qrisV: Number(s.qrisV) || 0, instagramEnabled: !!s.instagramEnabled, instagramV: Number(s.instagramV) || 0 }); setSettingsReady(true); if (s.qrisV) new Image().src = `/api/qris?v=${s.qrisV}`; /* warm the cache for offline use */ }).catch(() => {});
     fetch("/api/templates", { cache: "no-store" }).then((r) => r.json()).then((j) => { const l: ExtTpl[] = j.templates || []; setExts(l); l.forEach((t) => loadExtImage(t).catch(() => {})); /* warm the cache for offline use */ }).catch(() => {});
   }, []);
+
+  useEffect(()=>{if(view!=="home")return;const refresh=()=>{
+    fetch("/api/settings", { cache: "no-store" }).then(r=>{if(!r.ok)throw Error();return r.json();}).then(s=>{setPro(normalizePro(s.pro));setCfg({ singleEnabled: s.singleEnabled !== false, paymentEnabled: !!s.paymentEnabled, price: Number(s.price) || 0, price8: Number(s.price8) || 0, theme: String(s.theme || "default"), countdown: Number(s.countdown) || 3, qrisV: Number(s.qrisV) || 0, instagramEnabled: !!s.instagramEnabled, instagramV: Number(s.instagramV) || 0 }); setSettingsReady(true); if (s.qrisV) new Image().src = `/api/qris?v=${s.qrisV}`; /* warm the cache for offline use */  }).catch(()=>{});
+};refresh();const timer=window.setInterval(refresh,30000);window.addEventListener("online",refresh);return()=>{clearInterval(timer);window.removeEventListener("online",refresh);};},[view]);
 
   useEffect(() => {
     if (!cfg.instagramEnabled || !cfg.instagramV) { setIgSrc(""); return; }
     const url = `/api/instagram?v=${cfg.instagramV}`;
     let active = true;
-    const key = "ff:instagram-cache";
-    try { const saved = JSON.parse(localStorage.getItem(key) || "null"); if (saved?.v === cfg.instagramV) setIgSrc(saved.src); else setIgSrc(url); } catch { setIgSrc(url); }
-    fetch(url, { cache: "no-store" }).then(r => { if (!r.ok) throw new Error("QR unavailable"); return r.blob(); }).then(blob => {
-      const reader = new FileReader(); reader.onload = () => { if (!active) return; const src = String(reader.result); setIgSrc(src); try { localStorage.setItem(key, JSON.stringify({ v: cfg.instagramV, src })); } catch {} }; reader.readAsDataURL(blob);
-    }).catch(() => {});
+    setIgSrc(url);
+    fetch(url,{cache:"no-store"}).then(r=>{if(!r.ok)throw Error();return r.blob();}).then(blob=>{const reader=new FileReader();reader.onload=()=>{if(active)setIgSrc(String(reader.result));};reader.readAsDataURL(blob);}).catch(()=>{});
     return () => { active = false; };
   }, [cfg.instagramEnabled, cfg.instagramV, online]);
 
@@ -163,7 +163,7 @@ export default function Photobooth() {
     if (!pageStyle.current) { pageStyle.current = document.createElement("style"); document.head.append(pageStyle.current); }
     const sz = paper === "A4" ? "A4" : PAPER[paper].map((v) => v + "in").join(" ");
     pageStyle.current.textContent = `@page{size:${sz} ${land ? "landscape" : "portrait"};margin:0}`;
-    track("print", tplKey); try{localStorage.setItem("ff:prints",String(Number(localStorage.getItem("ff:prints")||0)+1));}catch{}
+    track("print", tplKey);
     setTimeout(() => window.print(), 100);
   };
   const [pw, ph] = land ? [PAPER[paper][1], PAPER[paper][0]] : PAPER[paper];
@@ -240,7 +240,7 @@ export default function Photobooth() {
                 {Array.from({ length: n }, (_, i) => <div key={i} className="ff-photo-thumb relative aspect-video overflow-hidden rounded-lg border border-dashed border-white/20 bg-white/5">{photos[i] && <><ThumbCanvas src={photos[i]} /><button disabled={busy} onClick={() => retake(i)} className="absolute bottom-1 right-1 rounded-md bg-black/70 px-2 py-0.5 text-[11px]">Retake</button></>}</div>)}
               </div>
               <p className="my-4 text-sm text-neutral-400">Foto diproses di perangkat Anda sampai Anda memilih QR Code.</p>
-              <div className="flex gap-2"><button className={btn} disabled={busy || !photos.length} onClick={() => setPhotos([])}>Retake semua</button><button className={pri} disabled={busy || photos.length < n} onClick={() => { track("session"); record({time:Date.now(),photos:photos.length,event:pro.event}); next("edit"); }}>Continue</button></div>
+              <div className="flex gap-2"><button className={btn} disabled={busy || !photos.length} onClick={() => setPhotos([])}>Retake semua</button><button className={pri} disabled={busy || photos.length < n} onClick={() => { track("session",undefined,photos.length,pro.event); next("edit"); }}>Continue</button></div>
             </div>
           </section>
         )}

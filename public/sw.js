@@ -1,5 +1,5 @@
 /* FlashFrame service worker: lets the photobooth start and run without internet after one online visit. */
-const V = "ff-v45", STATIC = V + "-static", PAGES = V + "-pages", DATA = V + "-data";
+const V = "ff-v46", STATIC = V + "-static", PAGES = V + "-pages", DATA = V + "-data";
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(PAGES).then((c) => c.add("/")).catch(() => {}));
@@ -59,6 +59,7 @@ self.addEventListener("fetch", (e) => {
     if (/^\/api\/templates\/[^/]+\/image$/.test(p)) return e.respondWith(cacheFirst(req, DATA));
     if (p === "/api/settings" || p === "/api/templates" || p === "/api/qris" || p === "/api/instagram") return e.respondWith(networkFirst(req, DATA));
     if (p.startsWith("/icons/") || p === "/qris.png") return e.respondWith(staleWhileRevalidate(req, STATIC));
+  } else if (url.hostname.endsWith(".public.blob.vercel-storage.com")) { e.respondWith(cacheFirst(req, DATA));
   } else if (url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com") {
     e.respondWith(staleWhileRevalidate(req, STATIC));
   }

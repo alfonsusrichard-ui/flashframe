@@ -26,6 +26,7 @@ export default function Admin() {
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [pw, setPw] = useState("");
   const [err, setErr] = useState("");
+  const [menuOpen,setMenuOpen]=useState(false);
   const [category, setCategory] = useState("payment");
   const [tab, setTab] = useState<"stat" | "set" | "tpl">("stat");
   const [days, setDays] = useState(7);
@@ -75,9 +76,9 @@ export default function Admin() {
 
   return (
     <main className="ff-admin">
-      <aside className="ff-admin-side"><div className="ff-admin-brand"><span>FF</span><div>FlashFrame<small>ADMIN WORKSPACE</small></div></div>
-      <nav className="ff-admin-nav">{([["stat", "Ringkasan"], ["set", "Pengaturan"], ["tpl", "Template"]] as const).map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={`${btn} ${tab === k ? "!border-transparent !bg-violet-300 !text-neutral-950" : ""}`}>{l}</button>)}</nav><div className="ff-nav-label">PENGATURAN</div>      {<nav className="ff-settings-nav" aria-label="Kategori pengaturan">{[["payment","Pembayaran"],["instagram","Instagram"],["camera","Kamera"],["branding","Tema & Branding"],["kiosk","Kiosk & Sesi"],["sound","Suara & Animasi"],["backup","Backup & Restore"],["history","Riwayat lokal"],["offline","Mode Offline"],["security","Keamanan"]].map(([id,label])=><button key={id} aria-pressed={tab==="set" && category===id} onClick={()=>{setTab("set");setCategory(id)}}>{label}</button>)}</nav>}<div className="ff-admin-sidefoot"><a href="/" className={btn}>Buka photobooth</a><button className={btn} onClick={logout}>Keluar</button></div></aside><div className="ff-admin-content">      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div><h1 className="text-2xl font-extrabold">{tab === "stat" ? "Ringkasan dashboard" : tab === "set" ? ({payment:"Pembayaran",instagram:"Instagram",camera:"Kamera",branding:"Tema & Branding",kiosk:"Kiosk & Sesi",sound:"Suara & Animasi",backup:"Backup & Restore",history:"Riwayat lokal",offline:"Mode Offline",security:"Keamanan"} as Record<string,string>)[category] : "Manajemen template"}</h1><p className="text-sm text-neutral-400">FlashFrame by Cineflamma</p></div>
+      <button className="ff-mobile-menu" onClick={()=>setMenuOpen(v=>!v)} aria-expanded={menuOpen}>☰ Menu admin</button><aside className={`ff-admin-side ${menuOpen?"ff-menu-open":""}`}><div className="ff-admin-brand"><span>FF</span><div>FlashFrame<small>ADMIN WORKSPACE</small></div></div>
+      <nav className="ff-admin-nav">{([["stat", "Ringkasan"], ["set", "Pengaturan"], ["tpl", "Template"]] as const).map(([k, l]) => <button key={k} onClick={() => {setTab(k);setMenuOpen(k==="set");}} className={`${btn} ${tab === k ? "!border-transparent !bg-violet-300 !text-neutral-950" : ""}`}>{l}</button>)}</nav><div className="ff-nav-label">PENGATURAN</div>      {<nav className="ff-settings-nav" aria-label="Kategori pengaturan">{[["payment","Pembayaran"],["instagram","Instagram"],["camera","Kamera"],["branding","Tema & Branding"],["kiosk","Kiosk & Sesi"],["sound","Suara & Animasi"],["backup","Backup & Restore"],["history","Riwayat cloud"],["offline","Mode Offline"],["security","Keamanan"]].map(([id,label])=><button key={id} aria-pressed={tab==="set" && category===id} onClick={()=>{setTab("set");setCategory(id);setMenuOpen(false)}}>{label}</button>)}</nav>}<div className="ff-admin-sidefoot"><a href="/" className={btn}>Buka photobooth</a><button className={btn} onClick={logout}>Keluar</button></div></aside><div className="ff-admin-content">      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div><h1 className="text-2xl font-extrabold">{tab === "stat" ? "Ringkasan dashboard" : tab === "set" ? ({payment:"Pembayaran",instagram:"Instagram",camera:"Kamera",branding:"Tema & Branding",kiosk:"Kiosk & Sesi",sound:"Suara & Animasi",backup:"Backup & Restore",history:"Riwayat cloud",offline:"Mode Offline",security:"Keamanan"} as Record<string,string>)[category] : "Manajemen template"}</h1><p className="text-sm text-neutral-400">FlashFrame by Cineflamma</p></div>
         <div className="flex gap-2"><a href="/" className={btn}>Lihat situs</a><button className={btn} onClick={logout}>Keluar</button></div>
       </header>
 
@@ -145,7 +146,7 @@ export default function Admin() {
           {category === "payment" && <><QrisCard onMsg={toast} /><PinCard onMsg={toast} /></>}
         </div>
       )}
-      {tab === "set" && category === "offline" && <section className={card + " mt-5"}><b>Persiapan offline</b><p className="mt-2 text-sm">Buka booth saat online, muat template dan QR Instagram, lalu uji satu sesi tanpa internet. Pengaturan lokal tetap tersedia pada browser yang sama.</p></section>}
+      {tab === "set" && category === "offline" && <section className={card + " mt-5"}><b>Persiapan offline</b><p className="mt-2 text-sm">Buka booth saat online, muat template dan QR Instagram, lalu uji satu sesi tanpa internet. Salinan cache pengaturan tersedia pada browser yang sama.</p></section>}
       {tab === "tpl" && (
         <section className="ff-enter mt-6 space-y-5">
           <Uploader onSaved={() => { toast("Template ditambahkan."); load(); }} onError={toast} />
