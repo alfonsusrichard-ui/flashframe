@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { TPL, TplKey } from "@/lib/render";
 import { chromaKey, detectSlots, fit } from "@/lib/slots";
 import { SessionCard, ResetStats } from "@/components/SecurityCenter";
@@ -12,7 +12,7 @@ type Day = { date: string } & Record<string, number | string>;
 type Stats = { connected: boolean; days?: Day[]; tpl?: Record<string, number> };
 type Meta = { id: string; name: string; w: number; h: number; slots: number[][]; enabled: boolean };
 
-const menuIcons: Record<string,string> = {stat:"▥",tpl:"▧",payment:"▤",instagram:"◎",camera:"◉",branding:"✦",kiosk:"▣",sound:"♫",analytics:"▥",history:"◷",offline:"⌁",security:"◇"};
+const menuIcons: Record<string,string> = {stat:"▥",tpl:"▧",payment:"▤",instagram:"◎",camera:"◉",branding:"✦",kiosk:"▣",sound:"♫",appearance:"✧",analytics:"▥",history:"◷",offline:"⌁",security:"◇"};
 const card = "rounded-2xl border border-white/10 bg-white/5 p-5";
 const btn = "rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-semibold transition hover:border-violet-300 disabled:cursor-not-allowed disabled:opacity-40";
 const pri = "rounded-xl bg-violet-300 px-4 py-2.5 text-sm font-extrabold text-neutral-950 transition hover:brightness-110 disabled:opacity-40";
@@ -36,6 +36,11 @@ export default function Admin() {
   const [pro,setPro]=useState(proDefaults);
   useEffect(()=>{fetch("/api/settings",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>{if(j?.pro)setPro(normalizePro(j.pro));}).catch(()=>{});},[]);
   const [themeBusy,setThemeBusy]=useState(false);
+  const [context,setContext]=useState<{x:number;y:number}|null>(null);
+  const contextRef=useRef<HTMLDivElement>(null);
+  const contextOrigin=useRef<HTMLElement|null>(null);
+  useEffect(()=>{if(!context)return;contextRef.current?.querySelector("button")?.focus();const close=(e:KeyboardEvent)=>{if(e.key==="Escape"){setContext(null);contextOrigin.current?.focus();}if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();const items=Array.from(contextRef.current?.querySelectorAll("button")||[]);const i=items.indexOf(document.activeElement as HTMLButtonElement);items[(i+(e.key==="ArrowDown"?1:-1)+items.length)%items.length]?.focus();}};const outside=(e:PointerEvent)=>{if(!contextRef.current?.contains(e.target as Node))setContext(null);};const hide=()=>setContext(null);window.addEventListener("keydown",close);window.addEventListener("pointerdown",outside);window.addEventListener("resize",hide);return()=>{window.removeEventListener("keydown",close);window.removeEventListener("pointerdown",outside);window.removeEventListener("resize",hide);};},[context]);
+  const openContext=(e:MouseEvent<HTMLElement>)=>{if(!pro.adminContext||e.shiftKey||(e.target as HTMLElement).closest("input,textarea,select,[contenteditable],a,video,img")||window.getSelection()?.toString())return;e.preventDefault();contextOrigin.current=document.activeElement as HTMLElement;setContext({x:Math.max(8,Math.min(e.clientX,window.innerWidth-252)),y:Math.max(8,Math.min(e.clientY,window.innerHeight-340))});};
   useEffect(()=>{if(!authed)return;const refresh=()=>fetch("/api/admin/pro",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>{if(j)setPro(normalizePro(j.pro));}).catch(()=>{});refresh();window.addEventListener("ff-brand-updated",refresh);return()=>window.removeEventListener("ff-brand-updated",refresh);},[authed]);
   useEffect(()=>{if(!menuOpen)return;const close=(e:KeyboardEvent)=>{if(e.key==="Escape")setMenuOpen(false);};document.addEventListener("keydown",close);return()=>document.removeEventListener("keydown",close);},[menuOpen]);
   const [category, setCategory] = useState("payment");
@@ -72,7 +77,9 @@ export default function Admin() {
     try { await api("/api/admin/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(next) }); setCfg(next); toast("Pengaturan disimpan."); return true; }
     catch (e) { toast((e as Error).message); return false; }
   };
-  const changeAdminTheme=async (mode:string)=>{setThemeBusy(true);try{const latest=await api("/api/admin/pro");const j=await api("/api/admin/pro",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({...latest.pro,adminTheme:mode})});setPro(normalizePro(j.pro));}catch(e){toast((e as Error).message);}finally{setThemeBusy(false);}};
+  const saveAppearance=async (patch:Partial<typeof proDefaults>)=>{setThemeBusy(true);try{const latest=await api("/api/admin/pro");const j=await api("/api/admin/pro",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({...latest.pro,...patch})});setPro(normalizePro(j.pro));}catch(e){toast((e as Error).message);}finally{setThemeBusy(false);}};
+  const changeAdminTheme=(mode:string)=>saveAppearance({adminTheme:mode});
+  const activeTheme=THEMES.find(t=>t.id===cfg.theme)||THEMES[0];
   const pickTheme = async (id: string) => { await saveCfg({ ...cfg, theme: id }); };
 
   const sum = (k: string) => (stats?.days || []).reduce((a, d) => a + (Number(d[k]) || 0), 0);
@@ -101,12 +108,12 @@ export default function Admin() {
   );
 
   return (
-    <main className="ff-admin" data-admin-theme={pro.adminTheme}>
-      <div className="ff-mobile-menu"><b>FlashFrame <small>Admin Studio</small></b><button className="ff-hamburger" aria-label={menuOpen?"Tutup menu":"Buka menu"} aria-expanded={menuOpen} aria-controls="ff-admin-drawer" onClick={()=>setMenuOpen(v=>!v)}><span/><span/><span/></button></div><button className={`ff-drawer-backdrop ${menuOpen?"is-open":""}`} aria-label="Tutup menu" tabIndex={menuOpen?0:-1} onClick={()=>setMenuOpen(false)}/><aside id="ff-admin-drawer" className={`ff-admin-side ${menuOpen?"ff-menu-open":""}`}><div className="ff-admin-brand">{pro.brandLogo?<img src={pro.brandLogo} alt="Logo FlashFrame" className="h-10 w-10 object-contain"/>:<span>FF</span>}<div>FlashFrame<small>ADMIN WORKSPACE</small></div></div><div className="ff-admin-profile"><span>A</span><div><b>Administrator</b><small>Cloud workspace</small></div></div><label className="ff-admin-theme">Tampilan<select value={pro.adminTheme} disabled={themeBusy} onChange={e=>changeAdminTheme(e.target.value)}><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></label>
+    <main className="ff-admin" data-admin-theme={pro.adminTheme==="sync"?"dark":pro.adminTheme} data-admin-motion={pro.adminMotion} data-admin-glass={pro.adminGlass} data-admin-sync={pro.adminTheme==="sync"} style={pro.adminTheme==="sync"?({"--ff-sync-bg":activeTheme.bg,"--ff-sync-accent":activeTheme.accent} as React.CSSProperties):undefined} onContextMenu={openContext}>
+      <div className="ff-mobile-menu"><b>FlashFrame <small>Admin Studio</small></b><button className="ff-hamburger" aria-label={menuOpen?"Tutup menu":"Buka menu"} aria-expanded={menuOpen} aria-controls="ff-admin-drawer" onClick={()=>setMenuOpen(v=>!v)}><span/><span/><span/></button></div><button className={`ff-drawer-backdrop ${menuOpen?"is-open":""}`} aria-label="Tutup menu" tabIndex={menuOpen?0:-1} onClick={()=>setMenuOpen(false)}/><aside id="ff-admin-drawer" className={`ff-admin-side ${menuOpen?"ff-menu-open":""}`}><div className="ff-admin-brand">{pro.brandLogo?<img src={pro.brandLogo} alt="Logo FlashFrame" className="h-10 w-10 object-contain"/>:<span>FF</span>}<div>FlashFrame<small>ADMIN WORKSPACE</small></div></div><div className="ff-admin-profile"><span>A</span><div><b>Administrator</b><small>Cloud workspace</small></div></div><label className="ff-admin-theme">Tampilan<select value={pro.adminTheme} disabled={themeBusy} onChange={e=>changeAdminTheme(e.target.value)}><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option><option value="sync">Ikuti booth</option></select></label>
       <div className="ff-nav-label">WORKSPACE</div><nav className="ff-admin-nav">{([ ["stat","Ringkasan"], ["analytics","Statistik"], ["tpl","Template"] ] as const).map(([k,l])=><button key={k} aria-current={tab===k?"page":undefined} onClick={()=>{setTab(k);setMenuOpen(false);}}><span className="ff-nav-icon">{menuIcons[k]}</span>{l}</button>)}</nav>
-      {([ ["OPERASIONAL",[["payment","Pembayaran"],["instagram","Instagram"],["camera","Kamera"],["kiosk","Kiosk & Sesi"]]],["PERSONALISASI",[["branding","Tema & Branding"],["sound","Suara & Animasi"]]],["SISTEM",[["offline","Mode Offline"],["security","Keamanan"]]]] as [string,string[][]][]).map(([group,items])=><div className="ff-nav-group" key={group as string}><div className="ff-nav-label">{group as string}</div><nav className="ff-settings-nav" aria-label={group as string}>{(items as string[][]).map(([id,label])=><button key={id} aria-pressed={tab==="set"&&category===id} onClick={()=>{setTab("set");setCategory(id);setMenuOpen(false);}}><span className="ff-nav-icon">{menuIcons[id]}</span>{label}</button>)}</nav></div>)}<div className="ff-admin-sidefoot"><a href="/" className={btn}>Buka photobooth</a><button className={btn} onClick={logout}>Keluar</button></div></aside><div className="ff-admin-content">      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div><h1 className="text-2xl font-extrabold">{tab === "stat" ? "Ringkasan dashboard" : tab === "analytics" ? "Statistik photobooth" : tab === "set" ? ({payment:"Pembayaran",instagram:"Instagram",camera:"Kamera",branding:"Tema & Branding",kiosk:"Kiosk & Sesi",sound:"Suara & Animasi",offline:"Mode Offline",security:"Keamanan"} as Record<string,string>)[category] : "Manajemen template"}</h1><p className="text-sm text-neutral-400">{new Intl.DateTimeFormat("id-ID",{dateStyle:"full",timeZone:"Asia/Jakarta"}).format(new Date())} · FlashFrame by Cineflamma</p></div>
-        <div className="flex gap-2"><a href="/" className={btn}>Lihat situs</a><button className={btn} onClick={logout}>Keluar</button></div>
+      {([ ["OPERASIONAL",[["payment","Pembayaran"],["instagram","Instagram"],["camera","Kamera"],["kiosk","Kiosk & Sesi"]]],["PERSONALISASI",[["branding","Tema & Branding"],["sound","Suara & Animasi"],["appearance","Tampilan Admin"]]],["SISTEM",[["offline","Mode Offline"],["security","Keamanan"]]]] as [string,string[][]][]).map(([group,items])=><div className="ff-nav-group" key={group as string}><div className="ff-nav-label">{group as string}</div><nav className="ff-settings-nav" aria-label={group as string}>{(items as string[][]).map(([id,label])=><button key={id} aria-pressed={tab==="set"&&category===id} onClick={()=>{setTab("set");setCategory(id);setMenuOpen(false);}}><span className="ff-nav-icon">{menuIcons[id]}</span>{label}</button>)}</nav></div>)}<div className="ff-admin-sidefoot"><a href="/" className={btn}>Buka photobooth</a><button className={btn} onClick={logout}>Keluar</button></div></aside><div className="ff-admin-content" key={tab+":"+(tab==="set"?category:"")}>      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div><h1 className="text-2xl font-extrabold">{tab === "stat" ? "Ringkasan dashboard" : tab === "analytics" ? "Statistik photobooth" : tab === "set" ? ({payment:"Pembayaran",instagram:"Instagram",camera:"Kamera",branding:"Tema & Branding",kiosk:"Kiosk & Sesi",sound:"Suara & Animasi",appearance:"Tampilan Admin",offline:"Mode Offline",security:"Keamanan"} as Record<string,string>)[category] : "Manajemen template"}</h1><p className="text-sm text-neutral-400">{new Intl.DateTimeFormat("id-ID",{dateStyle:"full",timeZone:"Asia/Jakarta"}).format(new Date())} · FlashFrame by Cineflamma</p></div>
+        <div className="flex gap-2"><button className={btn} onClick={e=>{const r=e.currentTarget.getBoundingClientRect();contextOrigin.current=e.currentTarget;setContext({x:Math.max(8,Math.min(r.left,window.innerWidth-252)),y:Math.max(8,Math.min(r.bottom+6,window.innerHeight-340))});}}>Menu cepat</button><a href="/" className={btn}>Lihat situs</a><button className={btn} onClick={logout}>Keluar</button></div>
       </header>
 
 
@@ -143,6 +150,7 @@ export default function Admin() {
         </section>
       )}
 
+      {tab === "set" && category === "appearance" && <section className={card+" ff-enter mt-5 ff-appearance"}><h2 className="text-xl font-bold">Appearance & Performance</h2><p>Pengaturan cloud untuk seluruh dashboard admin.</p><label>Tema dashboard<select disabled={themeBusy} value={pro.adminTheme} onChange={e=>changeAdminTheme(e.target.value)}><option value="sync">Ikuti tema FlashFrame</option><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></label><label>Kualitas animasi<select disabled={themeBusy} value={pro.adminMotion} onChange={e=>saveAppearance({adminMotion:e.target.value})}><option value="full">Full</option><option value="lite">Lite</option><option value="off">Off</option></select></label><label><input type="checkbox" disabled={themeBusy} checked={pro.adminGlass} onChange={e=>saveAppearance({adminGlass:e.target.checked})}/> Liquid Glass</label><label><input type="checkbox" disabled={themeBusy} checked={pro.adminContext} onChange={e=>saveAppearance({adminContext:e.target.checked})}/> Custom klik kanan</label><p>Shift + klik kanan membuka menu browser. Preferensi reduce motion perangkat tetap dihormati.</p></section>}
       {tab === "set" && category === "camera" && (
         <section className={card + " ff-enter mt-5"}>
           <b>Timer capture</b>
@@ -188,7 +196,7 @@ export default function Admin() {
         </section>
       )}
       {msg && <div className="fixed bottom-5 left-1/2 z-30 -translate-x-1/2 rounded-xl bg-white px-4 py-2.5 text-sm text-neutral-950">{msg}</div>}
-    </div></main>
+    </div>{context&&<div ref={contextRef} className="ff-context" role="group" aria-label="Navigasi cepat" style={{left:context.x,top:context.y}}><small>FLASHFRAME · QUICK ACTIONS</small>{[["Ringkasan","stat",""],["Statistik","analytics",""],["Template","tpl",""],["Kamera","set","camera"],["Tema & Branding","set","branding"],["Tampilan Admin","set","appearance"],["Keamanan","set","security"]].map(([label,t,c])=><button key={label} onClick={()=>{setTab(t as typeof tab);if(c)setCategory(c);setMenuOpen(false);setContext(null);}}>{label}<span>↗</span></button>)}<button onClick={()=>{setContext(null);void load();}}>Muat ulang data <span>↻</span></button></div>}</main>
   );
 }
 
