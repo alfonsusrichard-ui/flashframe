@@ -43,8 +43,8 @@ export default function PaymentGate({ prices, qrisSrc, onPaid, onBack }: { price
   };
 
   return (
-    <section className="ff-enter mx-auto max-w-md py-10 text-center">
-      <h2 className="text-3xl font-extrabold tracking-tight">Pembayaran</h2>
+    <section className="ff-enter ff-client-payment mx-auto max-w-md py-10 text-center">
+      <div className="ff-client-kicker">PHOTO SESSION · PAYMENT</div><h2 className="text-3xl font-extrabold tracking-tight">Pembayaran</h2>
 
       {hasDouble && (
         <div className="mt-6 grid gap-3" style={{ gridTemplateColumns: prices.singleEnabled ? "repeat(2,minmax(0,1fr))" : "1fr" }}>

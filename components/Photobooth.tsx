@@ -187,7 +187,7 @@ export default function Photobooth() {
 
   return (
     <>
-      <header className={`sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-white/10 bg-neutral-950/70 px-5 py-3 backdrop-blur ${pro.kiosk && view === "home" ? "hidden" : ""}`}>
+      <header className={`ff-client-header sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-white/10 bg-neutral-950/70 px-5 py-3 backdrop-blur ${pro.kiosk && view === "home" ? "hidden" : ""}`}>
         <button disabled={busy} onClick={() => next("home")} className="flex items-center gap-2.5 text-left" aria-label="FlashFrame by Cineflamma">
           {pro.brandLogo ? <img src={pro.brandLogo} alt="Logo FlashFrame" className="h-10 w-10 object-contain"/> : <svg width="34" height="34" viewBox="0 0 34 34"><rect width="34" height="34" rx="9" style={{ fill: "var(--color-violet-300)" }} /><path d="M19.5 5 9 19h7l-2 10 11-15h-7z" style={{ fill: "var(--color-neutral-950)" }} /></svg>}
           <span><b className="block text-lg font-extrabold leading-none tracking-tight">FlashFrame</b><small className="mt-1 block text-[11px] tracking-widest text-neutral-400">by Cineflamma</small></span>
@@ -197,13 +197,13 @@ export default function Photobooth() {
       </header>
 
       {remaining>0 && view!=="thanks" && <div role="status" className="ff-idle-warning">Sesi berakhir dalam {remaining} detik. <button className={btn} onClick={()=>window.dispatchEvent(new Event("pointerdown"))}>Lanjutkan sesi</button></div>}
-      <main className={view === "cap" ? "w-full px-3 pb-6 pt-3 sm:px-5" : "mx-auto max-w-6xl px-5 pb-16 pt-6"}>
+      <main className={view === "cap" ? "ff-client-main ff-client-capture w-full px-3 pb-6 pt-3 sm:px-5" : "ff-client-main mx-auto max-w-6xl px-5 pb-16 pt-6"}>
         {view === "home" && (
           <section className={`ff-enter ff-home py-14 text-center ${pro.kiosk?"ff-kiosk-home":""} ${pro.attract?"ff-attract":""}`} style={{"--event-accent":pro.color, backgroundImage:pro.kiosk&&pro.background?`linear-gradient(#09090bcc,#09090b99),url(${pro.background})`:undefined} as React.CSSProperties}>{pro.logo&&<img src={pro.logo} alt="Logo event" className="mx-auto mb-5 max-h-28"/>}{pro.event&&<h2 className="mb-4 text-2xl font-bold" style={{color:pro.color}}>{pro.event}</h2>}
-            <h1 className="mx-auto max-w-3xl text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-6xl">{pro.kiosk?pro.welcome:"Capture Your Moments, Frame Your Memories."}</h1>
+            <div className="ff-client-kicker">FLASHFRAME · PHOTO EXPERIENCE</div><h1 className="mx-auto max-w-3xl text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-6xl">{pro.kiosk?pro.welcome:"Capture the moment. Make it yours."}</h1>
             <p className="mx-auto my-6 max-w-xl text-lg leading-relaxed text-neutral-400">{pro.kiosk?"Sentuh tombol untuk memulai sesi foto.":"Photobooth digital di browser. Ambil foto dengan webcam, pilih template, edit, lalu cetak, unduh, atau bagikan lewat QR Code."}</p>
             <button className={pri + " rounded-full px-8 py-4 text-lg"} disabled={!settingsReady && online} onClick={() => { setIgLoaded(false); setN(4); setPreviewPhoto(null);setPhotos([]); next(cfg.instagramEnabled ? "instagram" : PAY_ON ? "pay" : "cap"); }}>{pro.attract?"Tap to Start":"Start Photobooth"}</button>
-            {pro.kiosk && <p className="mt-6 text-sm text-neutral-400">{online?"Online":"Offline · unduhan lokal tersedia"} · FlashFrame by Cineflamma</p>}{!pro.kiosk && <TemplateRow keys={visibleKeys} />}
+            {pro.kiosk && <p className="mt-6 text-sm text-neutral-400">{online?"Online":"Offline · unduhan lokal tersedia"} · FlashFrame by Cineflamma</p>}{!pro.kiosk && <div className="ff-client-collection"><div className="ff-client-sectionhead"><div><small>MAKE IT YOURS</small><h2>Temukan gaya fotomu</h2></div><span>Template collection</span></div><TemplateRow keys={visibleKeys} /></div>}
             {!pro.kiosk && <div className="mt-12 grid gap-3 text-left sm:grid-cols-2 lg:grid-cols-3">
               {[["Kamera langsung", "Countdown 3-2-1, flash, dan 3 atau 4 foto berurutan."], ["Editor live", "Brightness, contrast, saturation, warmth, filter, teks, tanggal."], ["PNG dan JPG", "Ekspor 1x sampai 3x dari Canvas, sudah digabung dengan template."], ["Print", "Preview untuk 2x6, 4x6, dan A4, portrait atau landscape."], ["QR Code", "Tautan unduhan unik di server, bisa dipindai dari ponsel."], ["Privasi", "File dihapus otomatis 24 jam setelah dibuat."]].map(([t, d]) => <div key={t} className="rounded-2xl border border-white/10 bg-white/5 p-5"><h3 className="font-bold">{t}</h3><p className="mt-1 text-sm text-neutral-400">{d}</p></div>)}
             </div>}
@@ -224,7 +224,7 @@ export default function Photobooth() {
         {view === "pay" && <PaymentGate prices={{ single: cfg.price, double: cfg.price8, singleEnabled: cfg.singleEnabled }} qrisSrc={cfg.qrisV ? `/api/qris?v=${cfg.qrisV}` : "/qris.png"} onPaid={(_, p) => { setN(p === "double" ? 8 : 4); setPreviewPhoto(null);setPhotos([]); next("cap"); }} onBack={() => next("home")} />}
 
         {view === "cap" && (
-          <section ref={captureArea} className="ff-capture">
+          <section ref={captureArea} className="ff-capture"><div className="ff-client-sectionhead"><div><small>01 / CAPTURE</small><h2>Siap berpose?</h2></div><span>{photos.length} dari {n} foto</span></div>
             <div>
               <div className="ff-camera relative overflow-hidden rounded-2xl border border-white/10 bg-black">
                 <video ref={vid} style={{filter}} playsInline muted className="h-full w-full object-contain" />
@@ -256,9 +256,9 @@ export default function Photobooth() {
           </section>
         )}
 
-        {view === "thanks" && <section className="ff-enter py-24 text-center">{pro.logo&&<img src={pro.logo} alt="Logo event" className="mx-auto mb-6 max-h-28"/>}<h1 className="text-5xl font-bold">{pro.thanks}</h1><p className="my-5">{pro.event || "FlashFrame by Cineflamma"} · Kembali otomatis dalam {remaining || pro.thanksSeconds} detik.</p><button className={pri} onClick={reset}>Kembali sekarang</button></section>}
+        {view === "thanks" && <section className="ff-enter ff-client-thanks py-24 text-center">{pro.logo&&<img src={pro.logo} alt="Logo event" className="mx-auto mb-6 max-h-28"/>}<div className="ff-client-success" aria-hidden="true">✓</div><h1 className="text-5xl font-bold">{pro.thanks}</h1><p className="my-5">{pro.event || "FlashFrame by Cineflamma"} · Kembali otomatis dalam {remaining || pro.thanksSeconds} detik.</p><button className={pri} onClick={reset}>Kembali sekarang</button></section>}
         {(view === "edit" || view === "exp") && (
-          <section className="ff-enter grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(300px,1fr)]">
+          <section className="ff-enter ff-client-studio grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(300px,1fr)]"><div className="ff-client-sectionhead lg:col-span-2"><div><small>{view === "edit" ? "02 / CUSTOMIZE" : "03 / EXPORT"}</small><h2>{view === "edit" ? "Buat fotomu lebih personal" : "Kenanganmu sudah siap"}</h2></div><span>{view === "edit" ? "Creative studio" : "Save & share"}</span></div>
             <div className="sticky top-20 flex justify-center self-start rounded-2xl border border-white/10 bg-white/5 p-5"><div className="relative inline-flex"><canvas ref={cv} className="h-auto max-h-[74vh] max-w-full shadow-2xl" />{view==="edit" && (whole || (!sheet && ext)) && ext?.t.slots.map(([x,y,w,h],i)=><button key={i} title={`Slot ${i+1}`} aria-label={`Slot ${i+1}`} className={`absolute border ${target===i?"border-violet-400 border-2":"border-white/40"} hover:bg-violet-400/20`} style={{left:`${x*100}%`,top:`${y*100}%`,width:`${w*100}%`,height:`${h*100}%`}} onClick={()=>{setTarget(i);if(selected!==null)place(i,selected);}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const v=e.dataTransfer.getData("text/plain");if(/^\d+$/.test(v))place(i,Number(v));}}><span className="absolute left-1 top-1 rounded bg-black/60 px-1 text-xs text-white">{i+1}</span></button>)}</div></div>
             {view === "edit" ? (
               <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
@@ -300,7 +300,7 @@ export default function Photobooth() {
           </section>
         )}
       </main>
-      <footer className="border-t border-white/10 px-5 py-8 text-center text-sm text-neutral-400">© {new Date().getFullYear()} Cineflamma. FlashFrame by Cineflamma.</footer>
+      <footer className="ff-client-footer border-t border-white/10 px-5 py-8 text-center text-sm text-neutral-400">© {new Date().getFullYear()} Cineflamma. FlashFrame by Cineflamma.</footer>
 
       {view === "edit" && guide !== null && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"><div role="dialog" aria-modal="true" aria-labelledby="ff-guide-title" className="w-full max-w-lg rounded-2xl border border-white/20 bg-neutral-950 p-6 text-white shadow-2xl"><div className="flex items-center justify-between"><span className="text-sm text-neutral-300">Panduan Customize · {guide+1}/4</span><button autoFocus className={btn} onClick={()=>setGuide(null)}>Lewati</button></div><div className="my-6 flex gap-2">{guideSteps.map((_,i)=><span key={i} className={`h-1.5 flex-1 rounded-full ${i<=guide?"bg-violet-300":"bg-white/15"}`}/>)}</div><h2 id="ff-guide-title" className="text-2xl font-bold">{guideSteps[guide][0]}</h2><p className="mt-3 text-neutral-300">{guideSteps[guide][1]}</p><div className="mt-6 flex flex-wrap justify-between gap-2"><button className={btn} disabled={guide===0} onClick={()=>setGuide(g=>Math.max(0,(g??0)-1))}>Kembali</button><button className={pri} onClick={()=>setGuide(g=>g===3?null:(g??0)+1)}>{guide===3?"Mulai edit":"Selanjutnya"}</button></div></div></div>}
       {printOpen && (
