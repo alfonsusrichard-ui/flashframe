@@ -143,7 +143,7 @@ export default function Photobooth() {
     setTimeout(() => window.print(), 100);
   };
   const [pw, ph] = land ? [PAPER[paper][1], PAPER[paper][0]] : PAPER[paper];
-  const next = (v: View) => { if (v !== "cap" && document.fullscreenElement === captureArea.current && document.fullscreenElement) void document.exitFullscreen().catch(() => {}); setView(v); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const next = (v: View) => { if (v !== "cap" && document.fullscreenElement === captureArea.current && document.fullscreenElement) void document.exitFullscreen().catch(() => {}); setView(v); window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); };
   const steps: [View, string][] = [["cap", "1 Capture"], ["edit", "2 Customize"], ["exp", "3 Export"]];
   const si = steps.findIndex(([k]) => k === view);
   const sliders = ext ? SLIDERS.filter((s) => s[0] !== "gap" && s[0] !== "bd") : SLIDERS;
@@ -161,7 +161,7 @@ export default function Photobooth() {
 
       <main className={view === "cap" ? "w-full px-3 pb-6 pt-3 sm:px-5" : "mx-auto max-w-6xl px-5 pb-16 pt-6"}>
         {view === "home" && (
-          <section className="py-14 text-center">
+          <section className="ff-enter ff-home py-14 text-center">
             <h1 className="mx-auto max-w-3xl text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-6xl">Capture Your Moments, Frame Your Memories.</h1>
             <p className="mx-auto my-6 max-w-xl text-lg leading-relaxed text-neutral-400">Photobooth digital di browser. Ambil foto dengan webcam, pilih template, edit, lalu cetak, unduh, atau bagikan lewat QR Code.</p>
             <button className={pri + " rounded-full px-8 py-4 text-lg"} disabled={!settingsReady && online} onClick={() => { setIgLoaded(false); setN(4); setPhotos([]); next(cfg.instagramEnabled ? "instagram" : PAY_ON ? "pay" : "cap"); }}>Start Photobooth</button>
@@ -173,7 +173,7 @@ export default function Photobooth() {
         )}
 
         {view === "instagram" && (
-          <section className="mx-auto max-w-lg rounded-3xl border border-white/10 bg-white/5 p-8 text-center">
+          <section className="ff-enter ff-instagram mx-auto max-w-lg rounded-3xl border border-white/10 bg-white/5 p-8 text-center">
             <p className="text-sm font-bold uppercase tracking-widest text-violet-300">Before you capture</p>
             <h1 className="mt-3 text-3xl font-extrabold">Follow Instagram dulu!</h1>
             <p className="mt-3 text-neutral-400">Scan QR dengan HP, buka Instagram, lalu follow akun kami sebelum mulai foto.</p>
@@ -192,9 +192,9 @@ export default function Photobooth() {
                 <video ref={vid} playsInline muted className="h-full w-full object-contain" />
                 <span className="absolute left-3 top-3 rounded-full bg-black/70 px-3 py-1 text-xs">LIVE · {photos.length}/{n}</span>
                 <button className="absolute right-3 top-3 z-10 rounded-lg bg-black/70 px-3 py-2 text-sm" onClick={toggleFullscreen}>{fullScreen ? "Keluar fullscreen" : "⛶ Fullscreen"}</button>
-                {count > 0 && <div className="absolute inset-0 flex items-center justify-center text-[clamp(80px,22vw,180px)] font-extrabold text-white drop-shadow-2xl">{count}</div>}
-                {flash && <div className="absolute inset-0 animate-pulse bg-white" />}
-                {!camReady && <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-neutral-300">{camErr || "Menyiapkan kamera. Izinkan akses kamera di dialog browser."}{camErr && <button className={pri} onClick={() => openCam()}>Coba lagi</button>}</div>}
+                {count > 0 && <div key={count} className="ff-count absolute inset-0 flex items-center justify-center text-[clamp(80px,22vw,180px)] font-extrabold text-white drop-shadow-2xl">{count}</div>}
+                {flash && <div className="ff-shutter pointer-events-none absolute inset-0 bg-white" />}
+                {!camReady && <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-neutral-300">{camErr || <span className="ff-loading">Menyiapkan kamera. Izinkan akses kamera di dialog browser.</span>}{camErr && <button className={pri} onClick={() => openCam()}>Coba lagi</button>}</div>}
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
@@ -217,7 +217,7 @@ export default function Photobooth() {
         )}
 
         {(view === "edit" || view === "exp") && (
-          <section className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(300px,1fr)]">
+          <section className="ff-enter grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(300px,1fr)]">
             <div className="sticky top-20 flex justify-center self-start rounded-2xl border border-white/10 bg-white/5 p-5"><canvas ref={cv} className="h-auto max-h-[74vh] max-w-full shadow-2xl" /></div>
             {view === "edit" ? (
               <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
@@ -263,7 +263,7 @@ export default function Photobooth() {
 
       {printOpen && (
         <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/70 p-4" onClick={() => setPrintOpen(false)}>
-          <div className="max-h-[92vh] w-full max-w-lg overflow-auto rounded-2xl border border-white/15 bg-neutral-950 p-5" onClick={(e) => e.stopPropagation()}>
+          <div className="ff-enter max-h-[92vh] w-full max-w-lg overflow-auto rounded-2xl border border-white/15 bg-neutral-950 p-5" onClick={(e) => e.stopPropagation()}>
             <b>Print preview</b>
             <div className="mt-3 flex flex-wrap gap-2">
               <select value={paper} onChange={(e) => setPaper(e.target.value)} className="rounded-xl border border-white/15 bg-neutral-900 px-3 py-2"><option value="2x6">2 x 6 inch</option><option value="4x6">4 x 6 inch</option><option value="A4">A4</option></select>
@@ -283,7 +283,7 @@ export default function Photobooth() {
 function ThumbCanvas({ src }: { src: HTMLCanvasElement }) {
   const r = useRef<HTMLCanvasElement>(null);
   useEffect(() => { const c = r.current!; c.width = src.width; c.height = src.height; c.getContext("2d")!.drawImage(src, 0, 0); }, [src]);
-  return <canvas ref={r} className="h-full w-full object-cover" />;
+  return <canvas ref={r} className="ff-thumb-enter h-full w-full object-cover" />;
 }
 
 /** Landing previews use gradient placeholders; they are never used as camera output. */

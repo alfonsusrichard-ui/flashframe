@@ -81,7 +81,7 @@ export default function Admin() {
 
 
       {tab === "stat" && (
-        <section className="mt-6 space-y-5">
+        <section className="ff-enter mt-6 space-y-5">
           {stats && !stats.connected && <div className={card + " text-sm text-amber-200"}>Redis belum terhubung, jadi statistik tidak tersimpan. Sambungkan Upstash Redis lewat Vercel Marketplace lalu redeploy.</div>}
           <div className="flex gap-2">{[7, 30].map((d) => <button key={d} onClick={() => setDays(d)} className={`${btn} ${days === d ? "!bg-violet-300 !text-neutral-950" : ""}`}>{d} hari</button>)}</div>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -101,7 +101,7 @@ export default function Admin() {
       )}
 
       {tab === "set" && (
-        <section className={card + " mt-6"}>
+        <section className={card + " ff-enter mt-6"}>
           <b>Pembayaran</b>
           <label className="mt-4 flex items-center gap-3"><input type="checkbox" className="h-5 w-5" checked={cfg.paymentEnabled} onChange={(e) => saveCfg({ ...cfg, paymentEnabled: e.target.checked })} /> <span>Wajib bayar sebelum foto ({cfg.paymentEnabled ? "aktif" : "nonaktif"})</span></label>
           <label className="mt-5 flex items-center gap-3"><input type="checkbox" checked={cfg.singleEnabled} onChange={e => saveCfg({ ...cfg, singleEnabled: e.target.checked })} /> Tampilkan paket 4 foto</label>
@@ -116,14 +116,14 @@ export default function Admin() {
       )}
 
       {tab === "set" && (
-        <section className={card + " mt-5"}>
+        <section className={card + " ff-enter mt-5"}>
           <b>Timer capture</b>
           <p className="mt-1 text-sm text-neutral-400">Hitung mundur sebelum tiap foto diambil, dalam detik.</p>
           <div className="mt-3 flex flex-wrap gap-2">{[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <button key={n} onClick={() => saveCfg({ ...cfg, countdown: n })} className={`${btn} !px-3.5 ${cfg.countdown === n ? "!border-transparent !bg-violet-300 !text-neutral-950" : ""}`}>{n}</button>)}</div>
         </section>
       )}
       {tab === "set" && (
-        <section className={card + " mt-5"}>
+        <section className={card + " ff-enter mt-5"}>
           <b>Tema website</b>
           <p className="mt-1 text-sm text-neutral-400">Klik untuk mengganti. Pengunjung melihat tema baru saat memuat ulang halaman. Template photobooth Natal ikut muncul selama tema Natal aktif.</p>
           <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-5">{THEMES.map((t) => (
@@ -135,14 +135,14 @@ export default function Admin() {
         </section>
       )}
       {tab === "set" && (
-        <div className="mt-5 grid gap-5 md:grid-cols-2">
+        <div className="ff-enter mt-5 grid gap-5 md:grid-cols-2">
           <InstagramCard onMsg={toast} />
           <QrisCard onMsg={toast} />
           <PinCard onMsg={toast} />
         </div>
       )}
       {tab === "tpl" && (
-        <section className="mt-6 space-y-5">
+        <section className="ff-enter mt-6 space-y-5">
           <Uploader onSaved={() => { toast("Template ditambahkan."); load(); }} onError={toast} />
           <div className={card}>
             <b>Template khusus ({tpls.length})</b>

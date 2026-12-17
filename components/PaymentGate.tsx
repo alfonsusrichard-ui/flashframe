@@ -43,7 +43,7 @@ export default function PaymentGate({ prices, qrisSrc, onPaid, onBack }: { price
   };
 
   return (
-    <section className="mx-auto max-w-md py-10 text-center">
+    <section className="ff-enter mx-auto max-w-md py-10 text-center">
       <h2 className="text-3xl font-extrabold tracking-tight">Pembayaran</h2>
 
       {hasDouble && (

@@ -41,3 +41,31 @@ html[data-theme="emas"]   { --color-violet-300: #f2c94c; --color-neutral-950: #1
 .ff-capture:fullscreen { background:var(--ff-bg,#0a0a0b); padding:12px; overflow-y:auto; align-content:start; }
 .ff-capture:fullscreen .ff-camera { height:clamp(220px, 64dvh, 1100px); }
 @media(max-width:600px) { .ff-camera,.ff-capture:fullscreen .ff-camera { height:clamp(200px, 48dvh, 600px); } .ff-photo-thumb { flex-basis:100px; } }
+
+/* Lightweight motion: no animation library, no transforms on live video or fullscreen container. */
+@keyframes ff-enter { from { opacity: .25; translate: 0 7px; } to { opacity: 1; translate: 0 0; } }
+@keyframes ff-pop { from { opacity: .5; scale: .94; } to { opacity: 1; scale: 1; } }
+@keyframes ff-shutter { from { opacity: .45; } to { opacity: 0; } }
+@keyframes ff-wait { 0%,100% { opacity: 1; } 50% { opacity: .65; } }
+@media screen and (prefers-reduced-motion: no-preference) {
+  .ff-enter { animation: ff-enter 220ms ease-out both; }
+  .ff-home > h1, .ff-home > p, .ff-home > button { animation: ff-enter 260ms ease-out both; }
+  .ff-home > p { animation-delay: 45ms; }
+  .ff-home > button { animation-delay: 90ms; }
+  .ff-instagram img, .ff-thumb-enter { animation: ff-pop 180ms ease-out both; }
+  .ff-count { animation: ff-pop 240ms ease-out both; }
+  .ff-shutter { animation: ff-shutter 220ms ease-out both; }
+  button { transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, scale 120ms ease; }
+  button:enabled:active { scale: .97; }
+  .ff-admin-content .grid > .rounded-2xl { animation: ff-enter 200ms ease-out both; }
+  .ff-admin-content .grid > .rounded-2xl:nth-child(2n) { animation-delay: 35ms; }
+  .ff-admin-content .grid > .rounded-2xl:nth-child(3n) { animation-delay: 65ms; }
+  .ff-camera .ff-loading { animation: ff-wait 1.8s ease-in-out infinite; }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  button:enabled:hover { filter: brightness(1.08); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ff-shutter { opacity: 0; }
+  button { transition: none !important; }
+}
