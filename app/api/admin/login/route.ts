@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { COOKIE, makeToken, passwordOk, clientIp } from "@/lib/adminAuth";
+import { COOKIE, makeToken, passwordOk, clientIp, currentSession, revokeSession } from "@/lib/adminAuth";
 import { blocked, fail, clear } from "@/lib/redis";
 
 export const runtime = "nodejs";
@@ -17,11 +17,12 @@ export async function POST(req: Request) {
   }
   await clear(key);
   const res = NextResponse.json({ ok: true });
-  res.cookies.set(COOKIE, await makeToken(8), { ...opts, maxAge: 8 * 3600 });
+  res.cookies.set(COOKIE, await makeToken(req, 8), { ...opts, maxAge: 8 * 3600 });
   return res;
 }
 
-export async function DELETE() {
+export async function DELETE(req: Request) {
+  const row = await currentSession(req); if(row) await revokeSession(row.id);
   const res = NextResponse.json({ ok: true });
   res.cookies.set(COOKIE, "", { ...opts, maxAge: 0 });
   return res;

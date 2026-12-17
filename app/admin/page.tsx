@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TPL, TplKey } from "@/lib/render";
 import { chromaKey, detectSlots, fit } from "@/lib/slots";
+import { SessionCard, ResetStats } from "@/components/SecurityCenter";
 import ProAdmin from "@/components/ProAdmin";
 import { proDefaults, normalizePro } from "@/lib/pro";
 import { THEMES } from "@/lib/themes";
@@ -59,6 +60,7 @@ export default function Admin() {
     try { await api("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: pw }) }); setPw(""); await load(); }
     catch (e) { setErr((e as Error).message === "401" ? "Password salah." : (e as Error).message); }
   };
+  useEffect(()=>{if(!authed)return;const ping=()=>fetch("/api/admin/sessions",{cache:"no-store"}).then(r=>{if(r.status===401)setAuthed(false);}).catch(()=>{});ping();const timer=setInterval(ping,30000);return()=>clearInterval(timer);},[authed]);
   const logout = async () => { await fetch("/api/admin/login", { method: "DELETE" }); setAuthed(false); };
   const saveCfg = async (next: typeof cfg) => {
     try { await api("/api/admin/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(next) }); setCfg(next); toast("Pengaturan disimpan."); return true; }
@@ -110,13 +112,14 @@ export default function Admin() {
             <ul className="mt-3 space-y-1.5 text-sm">{Object.entries(stats?.tpl || {}).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, v]) => <li key={k} className="flex justify-between border-t border-white/10 pt-1.5"><span>{nameOf(k)}</span><span className="text-neutral-300">{v}</span></li>)}</ul>
             {!Object.keys(stats?.tpl || {}).length && <p className="mt-2 text-sm text-neutral-400">Belum ada data.</p>}
           </div>
+          <ResetStats onReset={load}/>
           </>}
         </section>
       )}
 
 
       {tab === "set" && category !== "security" && <ProAdmin category={category} />}
-      {tab === "set" && category === "security" && <PasswordCard onSaved={()=>{setAuthed(false);setErr("Password diubah. Masuk kembali.");}} />}
+      {tab === "set" && category === "security" && <><PasswordCard onSaved={()=>{setAuthed(false);setErr("Password diubah. Masuk kembali.");}} /><SessionCard /></>}
       {tab === "set" && category === "payment" && (
         <section className={card + " ff-enter mt-6"}>
           <b>Pembayaran</b>

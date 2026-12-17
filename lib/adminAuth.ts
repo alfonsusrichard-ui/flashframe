@@ -19,14 +19,35 @@ export async function changePassword(p: string) {
   await redis.set("ff:admin:credential", { salt, hash: scryptSync(p, salt, 64).toString("hex"), version: randomBytes(32).toString("hex") });
 }
 
-export async function makeToken(hours = 8) { const exp = String(Date.now() + hours * 3600_000); const c = await credential(); return `${exp}.${sig(exp + (c?.version || ""))}`; }
-
-export async function isAdmin(req: Request) {
-  if (!process.env.ADMIN_PASSWORD) return false;
-  const m = (req.headers.get("cookie") || "").match(new RegExp(`(?:^|; )${COOKIE}=([^;]+)`));
-  if (!m) return false;
-  const [exp, s] = decodeURIComponent(m[1]).split(".");
-  return !!exp && !!s && Number(exp) > Date.now() && same(s, sig(exp + ((await credential())?.version || "")));
+export type AdminSession = { id: string; agent: string; ip: string; created: number; last: number; expires: number; version: string };
+const sessionKey = "ff:admin:sessions";
+export async function makeToken(req: Request, hours = 8) {
+  if (!redis) throw new Error("Redis belum terhubung");
+  const id = randomBytes(32).toString("hex"), now = Date.now();
+  const row: AdminSession = {id, agent:(req.headers.get("user-agent") || "Unknown").slice(0,300), ip:clientIp(req), created:now,last:now,expires:now+hours*3600000,version:(await credential())?.version || ""};
+  await redis.hset(sessionKey,{[id]:row});
+  return `${id}.${sig(id)}`;
+}
+export async function currentSession(req: Request) {
+  if (!redis || !process.env.ADMIN_PASSWORD) return null;
+  const m = (req.headers.get("cookie") || "").match(/(?:^|; )ff_admin=([a-f0-9]{64})\.([a-f0-9]{64})(?:;|$)/);
+  if (!m || !same(m[2],sig(m[1]))) return null;
+  const row = await redis.hget<AdminSession>(sessionKey,m[1]);
+  if (!row || row.expires <= Date.now() || row.version !== ((await credential())?.version || "")) return null;
+  return row;
+}
+export async function isAdmin(req: Request) { return !!await currentSession(req); }
+export async function listSessions() {
+  if (!redis) return [];
+  const rows = Object.values(await redis.hgetall<Record<string,AdminSession>>(sessionKey) || {});
+  const version = (await credential())?.version || "";
+  const expired = rows.filter(r=>r.expires<=Date.now() || r.version!==version);
+  if(expired.length) await redis.hdel(sessionKey,...expired.map(r=>r.id));
+  return rows.filter(r=>r.expires>Date.now() && r.version===version);
+}
+export async function revokeSession(id:string) { if(redis) await redis.hdel(sessionKey,id); }
+export async function touchSession(row:AdminSession) {
+  if(redis) await redis.eval("local v=redis.call('HGET',KEYS[1],ARGV[1]); if v then local r=cjson.decode(v); r.last=tonumber(ARGV[2]); redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(r)); end",[sessionKey],[row.id,Date.now()]);
 }
 
 export const clientIp = (req: Request) => (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "unknown";
