@@ -21,6 +21,7 @@ export async function POST(req: Request) {
   const method = body.method === "qris" ? "qris" : "tunai";
   const double = body.pkg === "double";
   const s = await getSettings();
+  if (!double && !s.singleEnabled) return NextResponse.json({ error: "Paket 4 foto dinonaktifkan." }, { status: 400 });
   if (double && s.price8 <= 0) return NextResponse.json({ error: "Paket 2 strip belum tersedia." }, { status: 400 });
   const amount = double ? s.price8 : s.price;
   await bump(method);

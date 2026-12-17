@@ -36,9 +36,10 @@ export default function Photobooth() {
   const [paper, setPaper] = useState("4x6");
   const [land, setLand] = useState(false);
   // runtime settings (admin dashboard) with env fallback until the fetch returns
-  const [cfg, setCfg] = useState({ paymentEnabled: process.env.NEXT_PUBLIC_PAYMENT_ENABLED === "true", price: Number(process.env.NEXT_PUBLIC_PRICE || 0), price8: Number(process.env.NEXT_PUBLIC_PRICE8 || 0), theme: "default", countdown: 3, qrisV: 0, instagramEnabled: false, instagramV: 0 });
+  const [cfg, setCfg] = useState({ singleEnabled: true, paymentEnabled: process.env.NEXT_PUBLIC_PAYMENT_ENABLED === "true", price: Number(process.env.NEXT_PUBLIC_PRICE || 0), price8: Number(process.env.NEXT_PUBLIC_PRICE8 || 0), theme: "default", countdown: 3, qrisV: 0, instagramEnabled: false, instagramV: 0 });
   const [settingsReady, setSettingsReady] = useState(false);
   const [igLoaded, setIgLoaded] = useState(false);
+  const [igSrc, setIgSrc] = useState("");
   const [exts, setExts] = useState<ExtTpl[]>([]);
   // One template slot per strip. In the 8-photo package each strip can have its own template.
   const [slots, setSlots] = useState<[Slot, Slot]>([{ o: defaults("classic"), ext: null }, { o: defaults("classic"), ext: null }]);
@@ -71,9 +72,21 @@ export default function Photobooth() {
   const flash3 = (t: string) => { setMsg(t); setTimeout(() => setMsg(""), 3500); };
 
   useEffect(() => {
-    fetch("/api/settings", { cache: "no-store" }).then((r) => r.json()).then((s) => { setCfg({ paymentEnabled: !!s.paymentEnabled, price: Number(s.price) || 0, price8: Number(s.price8) || 0, theme: String(s.theme || "default"), countdown: Number(s.countdown) || 3, qrisV: Number(s.qrisV) || 0, instagramEnabled: !!s.instagramEnabled, instagramV: Number(s.instagramV) || 0 }); setSettingsReady(true); if (s.qrisV) new Image().src = `/api/qris?v=${s.qrisV}`; /* warm the cache for offline use */ }).catch(() => {});
+    fetch("/api/settings", { cache: "no-store" }).then((r) => { if (!r.ok) throw new Error("Settings unavailable"); return r.json(); }).then((s) => { try { localStorage.setItem("ff:settings-cache", JSON.stringify(s)); } catch {} return s; }).catch(() => { const saved = localStorage.getItem("ff:settings-cache"); if (!saved) throw new Error("No cached settings"); return JSON.parse(saved); }).then((s) => { setCfg({ singleEnabled: s.singleEnabled !== false, paymentEnabled: !!s.paymentEnabled, price: Number(s.price) || 0, price8: Number(s.price8) || 0, theme: String(s.theme || "default"), countdown: Number(s.countdown) || 3, qrisV: Number(s.qrisV) || 0, instagramEnabled: !!s.instagramEnabled, instagramV: Number(s.instagramV) || 0 }); setSettingsReady(true); if (s.qrisV) new Image().src = `/api/qris?v=${s.qrisV}`; /* warm the cache for offline use */ }).catch(() => {});
     fetch("/api/templates", { cache: "no-store" }).then((r) => r.json()).then((j) => { const l: ExtTpl[] = j.templates || []; setExts(l); l.forEach((t) => loadExtImage(t).catch(() => {})); /* warm the cache for offline use */ }).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!cfg.instagramEnabled || !cfg.instagramV) { setIgSrc(""); return; }
+    const url = `/api/instagram?v=${cfg.instagramV}`;
+    let active = true;
+    const key = "ff:instagram-cache";
+    try { const saved = JSON.parse(localStorage.getItem(key) || "null"); if (saved?.v === cfg.instagramV) setIgSrc(saved.src); else setIgSrc(url); } catch { setIgSrc(url); }
+    fetch(url, { cache: "no-store" }).then(r => { if (!r.ok) throw new Error("QR unavailable"); return r.blob(); }).then(blob => {
+      const reader = new FileReader(); reader.onload = () => { if (!active) return; const src = String(reader.result); setIgSrc(src); try { localStorage.setItem(key, JSON.stringify({ v: cfg.instagramV, src })); } catch {} }; reader.readAsDataURL(blob);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [cfg.instagramEnabled, cfg.instagramV, online]);
 
   const stopCam = () => { stream.current?.getTracks().forEach((t) => t.stop()); stream.current = null; setCamReady(false); };
   const openCam = useCallback(async (id?: string) => {
@@ -160,13 +173,13 @@ export default function Photobooth() {
             <p className="text-sm font-bold uppercase tracking-widest text-violet-300">Before you capture</p>
             <h1 className="mt-3 text-3xl font-extrabold">Follow Instagram dulu!</h1>
             <p className="mt-3 text-neutral-400">Scan QR dengan HP, buka Instagram, lalu follow akun kami sebelum mulai foto.</p>
-            {cfg.instagramV > 0 && <img src={`/api/instagram?v=${cfg.instagramV}`} alt="QR Instagram" onLoad={() => setIgLoaded(true)} onError={() => setIgLoaded(false)} className="mx-auto my-6 w-64 max-w-full rounded-2xl bg-white p-3" />}
+            {cfg.instagramV > 0 && <img src={igSrc || `/api/instagram?v=${cfg.instagramV}`} alt="QR Instagram" onLoad={() => setIgLoaded(true)} onError={() => setIgLoaded(false)} className="mx-auto my-6 w-64 max-w-full rounded-2xl bg-white p-3" />}
             {!igLoaded && <p className="my-3 text-sm text-amber-200">QR belum tersedia. Kembali dan coba lagi.</p>}
             <button disabled={!igLoaded} className={pri + " w-full"} onClick={() => next(PAY_ON ? "pay" : "cap")}>Saya Sudah Follow</button>
             <button className={btn + " mt-3 w-full"} onClick={() => next("home")}>Kembali</button>
           </section>
         )}
-        {view === "pay" && <PaymentGate prices={{ single: cfg.price, double: cfg.price8 }} qrisSrc={cfg.qrisV ? `/api/qris?v=${cfg.qrisV}` : "/qris.png"} onPaid={(_, p) => { setN(p === "double" ? 8 : 4); setPhotos([]); next("cap"); }} onBack={() => next("home")} />}
+        {view === "pay" && <PaymentGate prices={{ single: cfg.price, double: cfg.price8, singleEnabled: cfg.singleEnabled }} qrisSrc={cfg.qrisV ? `/api/qris?v=${cfg.qrisV}` : "/qris.png"} onPaid={(_, p) => { setN(p === "double" ? 8 : 4); setPhotos([]); next("cap"); }} onBack={() => next("home")} />}
 
         {view === "cap" && (
           <section className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
@@ -234,7 +247,7 @@ export default function Photobooth() {
                 {sheet && <p className="mt-3 rounded-lg bg-white/5 p-3 text-xs text-neutral-300">Satu lembar 4R berisi 2 strip berbeda. Cetak di kertas 4x6 inch (portrait), lalu potong di tengah, di antara dua tanda kecil di tepi atas dan bawah.</p>}
                 <div className="mt-4 grid grid-cols-2 gap-2"><button className={pri} onClick={() => download("png")}>Download PNG</button><button className={pri} onClick={() => download("jpg")}>Download JPG</button><button className={btn} onClick={() => { if (sheet) { setPaper("4x6"); setLand(false); } setPrintOpen(true); }}>Print Photo</button><button className={btn} disabled={qrBusy || !online} onClick={makeQR}>{qrBusy ? "Mengunggah…" : online ? "QR Code" : "QR (butuh internet)"}</button></div>
                 {qr && <div className="mt-5 text-center"><p className="text-sm text-neutral-300">Scan untuk membuka dan mengunduh foto</p>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={qr.img} alt="QR Code" className="mx-auto my-3 w-52 rounded-xl bg-white p-2" /><a href={qr.url} target="_blank" className="break-all text-xs text-violet-300 underline">{qr.url}</a><p className="mt-2 text-xs text-neutral-400">Dihapus otomatis setelah 24 jam.</p></div>}
-                <div className="mt-5 flex gap-2"><button className={btn} onClick={() => next("edit")}>Kembali edit</button><button className={btn} onClick={() => { setPhotos([]); setQr(null); next(PAY_ON ? "pay" : "cap"); }}>Sesi baru</button></div>
+                <div className="mt-5 flex gap-2"><button className={btn} onClick={() => next("edit")}>Kembali edit</button><button className={btn} onClick={() => { setPhotos([]); setQr(null); setIgLoaded(false); setN(4); next(cfg.instagramEnabled ? "instagram" : PAY_ON ? "pay" : "cap"); }}>Sesi baru</button></div>
               </div>
             )}
           </section>

@@ -9,8 +9,8 @@ const pri = "rounded-xl bg-violet-300 px-4 py-2.5 font-extrabold text-neutral-95
 type Method = "qris" | "tunai";
 export type Pkg = "single" | "double";
 
-export default function PaymentGate({ prices, qrisSrc, onPaid, onBack }: { prices: { single: number; double: number }; qrisSrc: string; onPaid: (m: Method, p: Pkg) => void; onBack: () => void }) {
-  const [pkg, setPkg] = useState<Pkg>("single");
+export default function PaymentGate({ prices, qrisSrc, onPaid, onBack }: { prices: { single: number; double: number; singleEnabled: boolean }; qrisSrc: string; onPaid: (m: Method, p: Pkg) => void; onBack: () => void }) {
+  const [pkg, setPkg] = useState<Pkg>(prices.singleEnabled ? "single" : "double");
   const [method, setMethod] = useState<Method | null>(null);
   const [pin, setPin] = useState("");
   const [err, setErr] = useState("");
@@ -47,8 +47,8 @@ export default function PaymentGate({ prices, qrisSrc, onPaid, onBack }: { price
       <h2 className="text-3xl font-extrabold tracking-tight">Pembayaran</h2>
 
       {hasDouble && (
-        <div className="mt-6 grid grid-cols-2 gap-3">
-          {([["single", "1 strip", "4 foto", prices.single], ["double", "2 strip", "8 foto, cetak 4R", prices.double]] as [Pkg, string, string, number][]).map(([k, t, d, p]) => (
+        <div className="mt-6 grid gap-3" style={{ gridTemplateColumns: prices.singleEnabled ? "repeat(2,minmax(0,1fr))" : "1fr" }}>
+          {([["single", "1 strip", "4 foto", prices.single], ["double", "2 strip", "8 foto, cetak 4R", prices.double]] as [Pkg, string, string, number][]).filter(([k]) => k !== "single" || prices.singleEnabled).map(([k, t, d, p]) => (
             <button key={k} onClick={() => setPkg(k)} className={`${btn} py-4 ${pkg === k ? "!border-transparent !bg-violet-300 !text-neutral-950" : ""}`}>
               <span className="block text-lg font-extrabold">{t}</span><span className="block text-xs opacity-80">{d}</span><span className="mt-1 block text-sm font-bold">{rupiah(p)}</span>
             </button>

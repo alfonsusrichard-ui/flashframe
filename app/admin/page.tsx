@@ -29,7 +29,7 @@ export default function Admin() {
   const [days, setDays] = useState(7);
   const [stats, setStats] = useState<Stats | null>(null);
   const [tpls, setTpls] = useState<Meta[]>([]);
-  const [cfg, setCfg] = useState({ paymentEnabled: false, price: 0, price8: 0, theme: "default", countdown: 3 });
+  const [cfg, setCfg] = useState({ singleEnabled: true, paymentEnabled: false, price: 0, price8: 0, theme: "default", countdown: 3 });
   const [priceStr, setPriceStr] = useState("0");
   const [price8Str, setPrice8Str] = useState("0");
   const [msg, setMsg] = useState("");
@@ -41,7 +41,7 @@ export default function Admin() {
       setStats(s); setTpls(t.templates || []); setAuthed(true);
     } catch (e) { if ((e as Error).message === "401") { setAuthed(false); return; } setAuthed(true); toast((e as Error).message); }
     const c = await fetch("/api/settings", { cache: "no-store" }).then((r) => r.json()).catch(() => null);
-    if (c) { setCfg({ paymentEnabled: !!c.paymentEnabled, price: Number(c.price) || 0, price8: Number(c.price8) || 0, theme: String(c.theme || "default"), countdown: Number(c.countdown) || 3 }); setPriceStr(String(c.price || 0)); setPrice8Str(String(c.price8 || 0)); }
+    if (c) { setCfg({ singleEnabled: c.singleEnabled !== false, paymentEnabled: !!c.paymentEnabled, price: Number(c.price) || 0, price8: Number(c.price8) || 0, theme: String(c.theme || "default"), countdown: Number(c.countdown) || 3 }); setPriceStr(String(c.price || 0)); setPrice8Str(String(c.price8 || 0)); }
   }, [days]);
   useEffect(() => { load(); }, [load]);
 
@@ -72,12 +72,13 @@ export default function Admin() {
   );
 
   return (
-    <main className="mx-auto max-w-5xl px-5 py-8">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div><h1 className="text-2xl font-extrabold">Dashboard Admin</h1><p className="text-sm text-neutral-400">FlashFrame by Cineflamma</p></div>
+    <main className="ff-admin">
+      <aside className="ff-admin-side"><div className="ff-admin-brand"><span>FF</span><div>FlashFrame<small>ADMIN WORKSPACE</small></div></div>
+      <nav className="ff-admin-nav">{([["stat", "Ringkasan"], ["set", "Pengaturan"], ["tpl", "Template"]] as const).map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={`${btn} ${tab === k ? "!border-transparent !bg-violet-300 !text-neutral-950" : ""}`}>{l}</button>)}</nav><div className="ff-admin-sidefoot"><a href="/" className={btn}>Buka photobooth</a><button className={btn} onClick={logout}>Keluar</button></div></aside><div className="ff-admin-content">      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div><h1 className="text-2xl font-extrabold">{tab === "stat" ? "Ringkasan dashboard" : tab === "set" ? "Pengaturan photobooth" : "Manajemen template"}</h1><p className="text-sm text-neutral-400">FlashFrame by Cineflamma</p></div>
         <div className="flex gap-2"><a href="/" className={btn}>Lihat situs</a><button className={btn} onClick={logout}>Keluar</button></div>
       </header>
-      <nav className="mt-6 flex gap-2">{([["stat", "Statistik"], ["set", "Pengaturan"], ["tpl", "Template"]] as const).map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={`${btn} ${tab === k ? "!border-transparent !bg-violet-300 !text-neutral-950" : ""}`}>{l}</button>)}</nav>
+
 
       {tab === "stat" && (
         <section className="mt-6 space-y-5">
@@ -100,9 +101,11 @@ export default function Admin() {
       )}
 
       {tab === "set" && (
-        <section className={card + " mt-6 max-w-lg"}>
+        <section className={card + " mt-6"}>
           <b>Pembayaran</b>
           <label className="mt-4 flex items-center gap-3"><input type="checkbox" className="h-5 w-5" checked={cfg.paymentEnabled} onChange={(e) => saveCfg({ ...cfg, paymentEnabled: e.target.checked })} /> <span>Wajib bayar sebelum foto ({cfg.paymentEnabled ? "aktif" : "nonaktif"})</span></label>
+          <label className="mt-5 flex items-center gap-3"><input type="checkbox" checked={cfg.singleEnabled} onChange={e => saveCfg({ ...cfg, singleEnabled: e.target.checked })} /> Tampilkan paket 4 foto</label>
+          <p className="mt-2 text-xs text-neutral-400">Untuk menghapus paket 4 foto, simpan harga paket 8 foto terlebih dahulu, lalu nonaktifkan opsi ini.</p>
           <label className="mt-5 block text-sm text-neutral-400">Harga 1 strip, 4 foto (Rp)
             <input className={input + " mt-1"} inputMode="numeric" value={priceStr} onChange={(e) => setPriceStr(e.target.value.replace(/\D/g, ""))} /></label>
           <label className="mt-4 block text-sm text-neutral-400">Harga paket 2 strip, 8 foto, cetak 4R (Rp). Isi 0 untuk menyembunyikan paket ini.
@@ -113,7 +116,7 @@ export default function Admin() {
       )}
 
       {tab === "set" && (
-        <section className={card + " mt-5 max-w-lg"}>
+        <section className={card + " mt-5"}>
           <b>Timer capture</b>
           <p className="mt-1 text-sm text-neutral-400">Hitung mundur sebelum tiap foto diambil, dalam detik.</p>
           <div className="mt-3 flex flex-wrap gap-2">{[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <button key={n} onClick={() => saveCfg({ ...cfg, countdown: n })} className={`${btn} !px-3.5 ${cfg.countdown === n ? "!border-transparent !bg-violet-300 !text-neutral-950" : ""}`}>{n}</button>)}</div>
@@ -156,7 +159,7 @@ export default function Admin() {
         </section>
       )}
       {msg && <div className="fixed bottom-5 left-1/2 z-30 -translate-x-1/2 rounded-xl bg-white px-4 py-2.5 text-sm text-neutral-950">{msg}</div>}
-    </main>
+    </div></main>
   );
 }
 

@@ -1,5 +1,5 @@
 /* FlashFrame service worker: lets the photobooth start and run without internet after one online visit. */
-const V = "ff-v1", STATIC = V + "-static", PAGES = V + "-pages", DATA = V + "-data";
+const V = "ff-v2", STATIC = V + "-static", PAGES = V + "-pages", DATA = V + "-data";
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(PAGES).then((c) => c.add("/")).catch(() => {}));
@@ -22,7 +22,8 @@ async function cacheFirst(req, name) {
 async function networkFirst(req, name) {
   try {
     const res = await fetch(req);
-    if (res.ok) (await caches.open(name)).put(req, res.clone());
+    if (res.ok) await (await caches.open(name)).put(req, res.clone());
+    else if (res.status >= 500) { const hit = await caches.match(req); if (hit) return hit; }
     return res;
   } catch (err) {
     const hit = await caches.match(req);
@@ -56,7 +57,7 @@ self.addEventListener("fetch", (e) => {
     if (p.startsWith("/_next/static/")) return e.respondWith(cacheFirst(req, STATIC));
     if (req.mode === "navigate") return e.respondWith(page(req));
     if (/^\/api\/templates\/[^/]+\/image$/.test(p)) return e.respondWith(cacheFirst(req, DATA));
-    if (p === "/api/settings" || p === "/api/templates" || p === "/api/qris") return e.respondWith(networkFirst(req, DATA));
+    if (p === "/api/settings" || p === "/api/templates" || p === "/api/qris" || p === "/api/instagram") return e.respondWith(networkFirst(req, DATA));
     if (p.startsWith("/icons/") || p === "/qris.png") return e.respondWith(staleWhileRevalidate(req, STATIC));
   } else if (url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com") {
     e.respondWith(staleWhileRevalidate(req, STATIC));

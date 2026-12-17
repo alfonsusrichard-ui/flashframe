@@ -14,6 +14,8 @@ export async function PUT(req: Request) {
   const cur = await getSettings();
   const theme = b.theme === undefined ? cur.theme : b.theme, countdown = b.countdown === undefined ? cur.countdown : Number(b.countdown);
   if (!isTheme(theme) || !Number.isInteger(countdown) || countdown < 1 || countdown > 10) return NextResponse.json({ error: "Tema atau timer tidak valid." }, { status: 400 });
-  try { await setSettings({ paymentEnabled: b.paymentEnabled, price: Math.round(price), price8: Math.round(price8), theme, countdown }); } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 503 }); }
+  const singleEnabled = b.singleEnabled === undefined ? cur.singleEnabled : b.singleEnabled;
+  if (typeof singleEnabled !== "boolean" || (!singleEnabled && price8 <= 0)) return NextResponse.json({ error: "Aktifkan minimal satu paket. Harga 8 foto harus lebih dari 0 jika paket 4 foto dihapus." }, { status: 400 });
+  try { await setSettings({ singleEnabled, paymentEnabled: b.paymentEnabled, price: Math.round(price), price8: Math.round(price8), theme, countdown }); } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 503 }); }
   return NextResponse.json({ ok: true });
 }
