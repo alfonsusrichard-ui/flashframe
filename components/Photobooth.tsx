@@ -28,7 +28,8 @@ export default function Photobooth() {
   const audio=useRef<AudioContext|null>(null);
   useEffect(()=>{setPro(readPro());},[]);
   useEffect(()=>{document.documentElement.dataset.ffMotion=pro.motion?"on":"off"; if(!pro.watermark){setMark(null);return;} const im=new Image();im.onload=()=>setMark(im);im.src=pro.watermark;return()=>{im.onload=null;};},[pro.motion,pro.watermark]);
-  const tone=(hz:number)=>{if(!pro.sound)return;try{const a=audio.current ||= new AudioContext();void a.resume().catch(()=>{});const o=a.createOscillator(),g=a.createGain();o.frequency.value=hz;g.gain.setValueAtTime(.045,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.12);o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+.13);}catch{}};
+  const tone=(hz:number)=>{if(!pro.sound||!pro.volume)return;try{const a=audio.current ||= new AudioContext();void a.resume().catch(()=>{});const o=a.createOscillator(),g=a.createGain();o.frequency.value=hz;g.gain.setValueAtTime(Math.max(.002,pro.volume/100*.1),a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.12);o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+.13);}catch{}};
+  const [remaining,setRemaining]=useState(0);
   const [view, setView] = useState<View>("home");
   const [n, setN] = useState(4);
   const [photos, setPhotos] = useState<HTMLCanvasElement[]>([]);
@@ -108,7 +109,7 @@ export default function Photobooth() {
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("Browser tidak mendukung kamera (butuh HTTPS).");
       const s = await navigator.mediaDevices.getUserMedia({ video: { deviceId: id ? { exact: id } : undefined, facingMode: id ? undefined : "user", width: { ideal: 1920 }, height: { ideal: 1080 }, aspectRatio: { ideal: 16 / 9 } }, audio: false });
-      stream.current = s; setDevice(s.getVideoTracks()[0]?.getSettings().deviceId || ""); if (vid.current) { vid.current.srcObject = s; await vid.current.play(); await wait(500); }
+      stream.current = s; s.getVideoTracks().forEach(t=>t.addEventListener("ended",()=>{if(stream.current===s){setCamReady(false);setCamErr("Kamera terputus. Sambungkan kembali dan coba lagi.");}})); setDevice(s.getVideoTracks()[0]?.getSettings().deviceId || ""); if (vid.current) { vid.current.srcObject = s; await vid.current.play(); await wait(500); }
       setCams((await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput")); setCamReady(true);
     } catch (e) {
       const err = e as Error;
@@ -119,9 +120,9 @@ export default function Photobooth() {
   useEffect(() => { if (cv.current && photos.length && (view === "edit" || view === "exp")) paint(cv.current, 0.6); }, [view, photos, o, paint]);
 
   const grab = () => { const v = vid.current!, c = document.createElement("canvas"); c.width = v.videoWidth; c.height = v.videoHeight; const x=c.getContext("2d")!; x.filter=filter; x.drawImage(v, 0, 0); return c; };
-  const shot = async () => { for (let k = cfg.countdown; k > 0; k--) { setCount(k); tone(660); await wait(1000); } setCount(0); const photo=grab(); tone(240); if(pro.flash){setFlash(true); setTimeout(() => setFlash(false), 340);} return photo; };
-  const capture = async () => { if (busy || !camReady) return; tone(440); setBusy(true); try { let cur = photos.slice(); while (cur.length < n) { cur = [...cur, await shot()]; setPhotos(cur); await wait(600); } } finally { setBusy(false); } };
-  const retake = async (i: number) => { if (busy || !camReady) return; setBusy(true); try { const c = await shot(); setPhotos((p) => p.map((x, k) => (k === i ? c : x))); } finally { setBusy(false); } };
+  const shot = async () => { for (let k = cfg.countdown; k > 0; k--) { setCount(k); tone(660); await wait(1000); } setCount(0); if(!vid.current?.videoWidth || !stream.current?.getVideoTracks().some(t=>t.readyState==="live")) throw new Error("Kamera terputus"); const photo=grab(); tone(240); if(pro.flash){setFlash(true); setTimeout(() => setFlash(false), 340);} return photo; };
+  const capture = async () => { if (busy || !camReady) return; tone(440); setBusy(true); try { let cur = photos.slice(); while (cur.length < n) { cur = [...cur, await shot()]; setPhotos(cur); await wait(600); } } catch(e) { setCount(0); setCamErr((e as Error).message); } finally { setBusy(false); } };
+  const retake = async (i: number) => { if (busy || !camReady) return; setBusy(true); try { const c = await shot(); setPhotos((p) => p.map((x, k) => (k === i ? c : x))); } catch(e) { setCount(0); setCamErr((e as Error).message); } finally { setBusy(false); } };
 
   const set = <K extends keyof Opts>(k: K, v: Opts[K]) => setO((p) => ({ ...p, [k]: v }));
   const pickExt = async (t: ExtTpl) => { try { const img = await loadExtImage(t); setExt({ t, img }); } catch { flash3("Template gagal dimuat."); } };
@@ -155,7 +156,7 @@ export default function Photobooth() {
   const [pw, ph] = land ? [PAPER[paper][1], PAPER[paper][0]] : PAPER[paper];
   const next = (v: View) => { if (v !== "cap" && document.fullscreenElement === captureArea.current && document.fullscreenElement) void document.exitFullscreen().catch(() => {}); setView(v); window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); };
   const reset=()=>{setPhotos([]);setQr(null);setIgLoaded(false);setPrintOpen(false);setFilter("none");setSlots([{o:defaults("classic"),ext:null},{o:defaults("classic"),ext:null}]);setDiff(false);setActive(0);next("home");};
-  useEffect(()=>{if(view==="home"||busy||qrBusy||gifBusy||printOpen||view==="pay")return;let t:ReturnType<typeof setTimeout>;const arm=()=>{clearTimeout(t);const sec=view==="thanks"?8:pro.idle;if(sec>0)t=setTimeout(reset,sec*1000);};arm();window.addEventListener("pointerdown",arm);window.addEventListener("keydown",arm);return()=>{clearTimeout(t);window.removeEventListener("pointerdown",arm);window.removeEventListener("keydown",arm);};},[view,busy,qrBusy,gifBusy,printOpen,pro.idle]);
+  useEffect(()=>{setRemaining(0);if(view==="home"||busy||qrBusy||gifBusy||printOpen||view==="pay")return;const sec=view==="thanks"?pro.thanksSeconds:pro.idle;if(!sec)return;let deadline=Date.now()+sec*1000;const arm=()=>{deadline=Date.now()+sec*1000;setRemaining(0);};const t=setInterval(()=>{const left=Math.max(0,Math.ceil((deadline-Date.now())/1000));setRemaining(left<=15||view==="thanks"?left:0);if(left===0){clearInterval(t);reset();}},250);window.addEventListener("pointerdown",arm);window.addEventListener("keydown",arm);return()=>{clearInterval(t);window.removeEventListener("pointerdown",arm);window.removeEventListener("keydown",arm);};},[view,busy,qrBusy,gifBusy,printOpen,pro.idle,pro.thanksSeconds]);
   useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.repeat||/INPUT|SELECT|TEXTAREA|BUTTON/.test((e.target as HTMLElement)?.tagName||""))return;if(view==="cap"&&!busy&&e.code==="Space"){e.preventDefault();void capture();}if(view==="cap"&&e.key.toLowerCase()==="f")void toggleFullscreen();};window.addEventListener("keydown",key);return()=>window.removeEventListener("keydown",key);});
   const gif=async(b:boolean)=>{setGifBusy(true);try{saveFile(await makeGif(photos,b),`flashframe-${b?"boomerang":"gif"}.gif`);}catch{flash3("GIF gagal dibuat.");}finally{setGifBusy(false);}};
   const steps: [View, string][] = [["cap", "1 Capture"], ["edit", "2 Customize"], ["exp", "3 Export"]];
@@ -173,16 +174,17 @@ export default function Photobooth() {
         {si >= 0 && <nav className="flex gap-2 text-sm">{steps.map(([k, l], i) => <span key={k} className={`rounded-full border px-3 py-1 ${i === si ? "border-transparent bg-violet-300 font-bold text-neutral-950" : "border-white/15 text-neutral-400"} ${i !== si ? "max-sm:hidden" : ""}`}>{l}</span>)}</nav>}
       </header>
 
+      {remaining>0 && view!=="thanks" && <div role="status" className="ff-idle-warning">Sesi berakhir dalam {remaining} detik. <button className={btn} onClick={()=>window.dispatchEvent(new Event("pointerdown"))}>Lanjutkan sesi</button></div>}
       <main className={view === "cap" ? "w-full px-3 pb-6 pt-3 sm:px-5" : "mx-auto max-w-6xl px-5 pb-16 pt-6"}>
         {view === "home" && (
-          <section className={`ff-enter ff-home py-14 text-center ${pro.attract?"ff-attract":""}`} style={{"--event-accent":pro.color} as React.CSSProperties}>{pro.logo&&<img src={pro.logo} alt="Logo event" className="mx-auto mb-5 max-h-28"/>}{pro.event&&<h2 className="mb-4 text-2xl font-bold" style={{color:pro.color}}>{pro.event}</h2>}
-            <h1 className="mx-auto max-w-3xl text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-6xl">Capture Your Moments, Frame Your Memories.</h1>
-            <p className="mx-auto my-6 max-w-xl text-lg leading-relaxed text-neutral-400">Photobooth digital di browser. Ambil foto dengan webcam, pilih template, edit, lalu cetak, unduh, atau bagikan lewat QR Code.</p>
+          <section className={`ff-enter ff-home py-14 text-center ${pro.kiosk?"ff-kiosk-home":""} ${pro.attract?"ff-attract":""}`} style={{"--event-accent":pro.color, backgroundImage:pro.kiosk&&pro.background?`linear-gradient(#09090bcc,#09090b99),url(${pro.background})`:undefined} as React.CSSProperties}>{pro.logo&&<img src={pro.logo} alt="Logo event" className="mx-auto mb-5 max-h-28"/>}{pro.event&&<h2 className="mb-4 text-2xl font-bold" style={{color:pro.color}}>{pro.event}</h2>}
+            <h1 className="mx-auto max-w-3xl text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-6xl">{pro.kiosk?pro.welcome:"Capture Your Moments, Frame Your Memories."}</h1>
+            <p className="mx-auto my-6 max-w-xl text-lg leading-relaxed text-neutral-400">{pro.kiosk?"Sentuh tombol untuk memulai sesi foto.":"Photobooth digital di browser. Ambil foto dengan webcam, pilih template, edit, lalu cetak, unduh, atau bagikan lewat QR Code."}</p>
             <button className={pri + " rounded-full px-8 py-4 text-lg"} disabled={!settingsReady && online} onClick={() => { setIgLoaded(false); setN(4); setPhotos([]); next(cfg.instagramEnabled ? "instagram" : PAY_ON ? "pay" : "cap"); }}>{pro.attract?"Tap to Start":"Start Photobooth"}</button>
-            {!pro.kiosk && <TemplateRow keys={visibleKeys} />}
-            <div className="mt-12 grid gap-3 text-left sm:grid-cols-2 lg:grid-cols-3">
+            {pro.kiosk && <p className="mt-6 text-sm text-neutral-400">{online?"Online":"Offline · unduhan lokal tersedia"} · FlashFrame by Cineflamma</p>}{!pro.kiosk && <TemplateRow keys={visibleKeys} />}
+            {!pro.kiosk && <div className="mt-12 grid gap-3 text-left sm:grid-cols-2 lg:grid-cols-3">
               {[["Kamera langsung", "Countdown 3-2-1, flash, dan 3 atau 4 foto berurutan."], ["Editor live", "Brightness, contrast, saturation, warmth, filter, teks, tanggal."], ["PNG dan JPG", "Ekspor 1x sampai 3x dari Canvas, sudah digabung dengan template."], ["Print", "Preview untuk 2x6, 4x6, dan A4, portrait atau landscape."], ["QR Code", "Tautan unduhan unik di server, bisa dipindai dari ponsel."], ["Privasi", "File dihapus otomatis 24 jam setelah dibuat."]].map(([t, d]) => <div key={t} className="rounded-2xl border border-white/10 bg-white/5 p-5"><h3 className="font-bold">{t}</h3><p className="mt-1 text-sm text-neutral-400">{d}</p></div>)}
-            </div>
+            </div>}
           </section>
         )}
 
@@ -230,7 +232,7 @@ export default function Photobooth() {
           </section>
         )}
 
-        {view === "thanks" && <section className="ff-enter py-24 text-center"><h1 className="text-5xl font-bold">Terima kasih!</h1><p className="my-5">{pro.event || "FlashFrame by Cineflamma"} · Kembali otomatis dalam 8 detik.</p><button className={pri} onClick={reset}>Kembali sekarang</button></section>}
+        {view === "thanks" && <section className="ff-enter py-24 text-center">{pro.logo&&<img src={pro.logo} alt="Logo event" className="mx-auto mb-6 max-h-28"/>}<h1 className="text-5xl font-bold">{pro.thanks}</h1><p className="my-5">{pro.event || "FlashFrame by Cineflamma"} · Kembali otomatis dalam {remaining || pro.thanksSeconds} detik.</p><button className={pri} onClick={reset}>Kembali sekarang</button></section>}
         {(view === "edit" || view === "exp") && (
           <section className="ff-enter grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(300px,1fr)]">
             <div className="sticky top-20 flex justify-center self-start rounded-2xl border border-white/10 bg-white/5 p-5"><canvas ref={cv} className="h-auto max-h-[74vh] max-w-full shadow-2xl" /></div>

@@ -75,3 +75,6 @@ html[data-theme="emas"]   { --color-violet-300: #f2c94c; --color-neutral-950: #1
 @media(prefers-reduced-motion:reduce){.ff-camera .ff-shutter{animation:none;opacity:0;}}
 [data-ff-motion=off] .ff-enter,[data-ff-motion=off] .ff-home > *,[data-ff-motion=off] .ff-count,[data-ff-motion=off] .ff-thumb-enter,[data-ff-motion=off] .ff-instagram img {animation:none!important;transition:none!important;}
 .ff-attract > button { box-shadow:0 0 30px color-mix(in srgb,var(--event-accent) 35%,transparent); }
+.ff-kiosk-home { min-height: calc(100dvh - 6rem); display:flex; flex-direction:column; align-items:center; justify-content:center; background-size:cover; background-position:center; border-radius:2rem; padding-inline:1.5rem; }
+.ff-kiosk-home > button { min-width:min(18rem,100%); min-height:4rem; }
+.ff-idle-warning { position:fixed; bottom:1rem; left:50%; transform:translateX(-50%); z-index:90; width:max-content; max-width:95vw; background:#27272a; color:white; padding:1rem; border:1px solid #a78bfa; border-radius:1rem; display:flex; align-items:center; gap:.75rem; flex-wrap:wrap; }
