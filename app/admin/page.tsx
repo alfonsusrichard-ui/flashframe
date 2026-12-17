@@ -30,8 +30,11 @@ export default function Admin() {
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [pw, setPw] = useState("");
   const [err, setErr] = useState("");
+  const [loginBusy,setLoginBusy]=useState(false);
+  const [showPassword,setShowPassword]=useState(false);
   const [menuOpen,setMenuOpen]=useState(false);
   const [pro,setPro]=useState(proDefaults);
+  useEffect(()=>{fetch("/api/settings",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>{if(j?.pro)setPro(normalizePro(j.pro));}).catch(()=>{});},[]);
   const [themeBusy,setThemeBusy]=useState(false);
   useEffect(()=>{if(!authed)return;const refresh=()=>fetch("/api/admin/pro",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>{if(j)setPro(normalizePro(j.pro));}).catch(()=>{});refresh();window.addEventListener("ff-brand-updated",refresh);return()=>window.removeEventListener("ff-brand-updated",refresh);},[authed]);
   useEffect(()=>{if(!menuOpen)return;const close=(e:KeyboardEvent)=>{if(e.key==="Escape")setMenuOpen(false);};document.addEventListener("keydown",close);return()=>document.removeEventListener("keydown",close);},[menuOpen]);
@@ -57,9 +60,11 @@ export default function Admin() {
   useEffect(() => { load(); }, [load]);
 
   const login = async () => {
-    setErr("");
+    if(loginBusy || !pw)return;
+    setLoginBusy(true); setErr("");
     try { await api("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: pw }) }); setPw(""); await load(); }
     catch (e) { setErr((e as Error).message === "401" ? "Password salah." : (e as Error).message); }
+    finally {setLoginBusy(false);}
   };
   useEffect(()=>{if(!authed)return;const ping=()=>fetch("/api/admin/sessions",{cache:"no-store"}).then(r=>{if(r.status===401)setAuthed(false);}).catch(()=>{});ping();const timer=setInterval(ping,30000);return()=>clearInterval(timer);},[authed]);
   const logout = async () => { await fetch("/api/admin/login", { method: "DELETE" }); setAuthed(false); };
@@ -75,12 +80,23 @@ export default function Admin() {
 
   if (authed === null) return <main className="p-10 text-neutral-400">Memuat…</main>;
   if (!authed) return (
-    <main className="mx-auto max-w-sm px-5 py-24 text-center">
-      <h1 className="text-2xl font-extrabold">FlashFrame Admin</h1>
-      <p className="mt-1 text-sm text-neutral-400">by Cineflamma</p>
-      <input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === "Enter" && login()} placeholder="Password admin" className={input + " mt-6 text-center"} />
-      {err && <p className="mt-2 text-sm text-red-300">{err}</p>}
-      <button className={pri + " mt-4 w-full"} disabled={!pw} onClick={login}>Masuk</button>
+    <main className="ff-login" data-login-theme={pro.adminTheme}>
+      <section className="ff-login-art">
+        <div className="ff-login-brand">{pro.brandLogo?<img src={pro.brandLogo} alt="Logo FlashFrame"/>:<span>FF</span>}<div>FlashFrame<small>BY CINEFLAMMA</small></div></div>
+        <div className="ff-login-artcopy"><span className="ff-login-kicker">CREATIVE BOOTH WORKSPACE</span><h1>Every moment.<br/>Beautifully captured.</h1><p>Kelola photobooth, personalisasi pengalaman pengunjung, dan pantau performa event dalam satu workspace.</p></div>
+        <div className="ff-login-strips" aria-hidden="true">{[0,1].map(i=><div key={i}>{[0,1,2].map(j=><span key={j}><svg viewBox="0 0 80 55"><circle cx="58" cy="15" r="7" fill="currentColor" opacity=".65"/><path d="M0 55 25 20 43 42 56 28 80 55Z" fill="currentColor" opacity=".55"/></svg></span>)}<small>FLASHFRAME</small></div>)}</div>
+        <footer>FlashFrame Studio · Admin Workspace</footer>
+      </section>
+      <section className="ff-login-side"><a className="ff-login-back" href="/">← Kembali ke photobooth</a>
+        <form className="ff-login-form" onSubmit={e=>{e.preventDefault();void login();}}>
+          <div className="ff-login-lock" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></div>
+          <span className="ff-login-kicker">ADMIN ACCESS</span><h2>Selamat datang kembali.</h2><p>Masukkan password admin untuk mengakses dashboard FlashFrame.</p>
+          <label htmlFor="ff-login-password">Password admin</label><div className="ff-login-field"><input id="ff-login-password" type={showPassword?"text":"password"} autoComplete="current-password" value={pw} onChange={e=>setPw(e.target.value)} placeholder="Masukkan password" required disabled={loginBusy}/><button type="button" aria-pressed={showPassword} onClick={()=>setShowPassword(v=>!v)}>{showPassword?"Sembunyikan":"Lihat"}</button></div>
+          {err&&<p className="ff-login-error" role="alert">{err}</p>}
+          <button className="ff-login-submit" type="submit" disabled={!pw||loginBusy}>{loginBusy?"Memverifikasi…":"Masuk ke dashboard"}<span aria-hidden="true">→</span></button>
+          <div className="ff-login-note">Akses khusus administrator. Sesi dikelola oleh server.</div>
+        </form><footer>© {new Date().getFullYear()} FlashFrame by Cineflamma</footer>
+      </section>
     </main>
   );
 
