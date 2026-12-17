@@ -32,3 +32,12 @@ html[data-theme="emas"]   { --color-violet-300: #f2c94c; --color-neutral-950: #1
 .ff-admin-content input[type=checkbox] { accent-color:#c4b5fd; width:18px; height:18px; }
 .ff-admin-content th,.ff-admin-content td { padding-top:12px; padding-bottom:12px; }
 @media(max-width:760px){ .ff-admin { display:block; } .ff-admin-side { position:relative; height:auto; padding:16px; gap:16px; } .ff-admin-nav { flex-direction:row; flex-wrap:wrap; } .ff-admin-sidefoot { display:none; } .ff-admin-content { padding:20px 16px; } }
+
+/* Capture workspace: large uncropped live preview, horizontal photo filmstrip. */
+.ff-capture { display:grid; gap:12px; min-width:0; }
+.ff-camera { width:100%; height:clamp(240px, 65vh, 1000px); height:clamp(240px, 65dvh, 1000px); }
+.ff-photo-row { display:flex; gap:8px; overflow-x:auto; padding-bottom:5px; }
+.ff-photo-thumb { flex:1 0 110px; max-width:220px; }
+.ff-capture:fullscreen { background:var(--ff-bg,#0a0a0b); padding:12px; overflow-y:auto; align-content:start; }
+.ff-capture:fullscreen .ff-camera { height:clamp(220px, 64dvh, 1100px); }
+@media(max-width:600px) { .ff-camera,.ff-capture:fullscreen .ff-camera { height:clamp(200px, 48dvh, 600px); } .ff-photo-thumb { flex-basis:100px; } }

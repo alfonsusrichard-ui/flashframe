@@ -63,6 +63,10 @@ export default function Photobooth() {
   const sheet = n === 8; // 8 photos = one 4R sheet with two different strips
   const visibleKeys = (Object.keys(TPL) as TplKey[]).filter((k) => !TPL[k].xmas || cfg.theme !== "default"); // Christmas templates only while a Christmas theme is on
   const vid = useRef<HTMLVideoElement>(null), stream = useRef<MediaStream | null>(null), cv = useRef<HTMLCanvasElement>(null);
+  const captureArea = useRef<HTMLElement>(null);
+  const [fullScreen, setFullScreen] = useState(false);
+  useEffect(() => { const sync = () => setFullScreen(document.fullscreenElement === captureArea.current && !!captureArea.current); document.addEventListener("fullscreenchange", sync); return () => document.removeEventListener("fullscreenchange", sync); }, []);
+  const toggleFullscreen = async () => { try { if (document.fullscreenElement === captureArea.current) await document.exitFullscreen(); else if (captureArea.current?.requestFullscreen) await captureArea.current.requestFullscreen(); else flash3("Fullscreen tidak didukung browser ini."); } catch { flash3("Fullscreen tidak tersedia."); } };
   const pageStyle = useRef<HTMLStyleElement | null>(null);
 
   const used = useCallback(() => (o.tpl === "custom" ? photos.slice(0, Math.min(o.use, photos.length)) : photos), [o.tpl, o.use, photos]);
@@ -139,7 +143,7 @@ export default function Photobooth() {
     setTimeout(() => window.print(), 100);
   };
   const [pw, ph] = land ? [PAPER[paper][1], PAPER[paper][0]] : PAPER[paper];
-  const next = (v: View) => { setView(v); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const next = (v: View) => { if (v !== "cap" && document.fullscreenElement === captureArea.current && document.fullscreenElement) void document.exitFullscreen().catch(() => {}); setView(v); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const steps: [View, string][] = [["cap", "1 Capture"], ["edit", "2 Customize"], ["exp", "3 Export"]];
   const si = steps.findIndex(([k]) => k === view);
   const sliders = ext ? SLIDERS.filter((s) => s[0] !== "gap" && s[0] !== "bd") : SLIDERS;
@@ -147,7 +151,7 @@ export default function Photobooth() {
   return (
     <>
       <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-white/10 bg-neutral-950/70 px-5 py-3 backdrop-blur">
-        <button onClick={() => next("home")} className="flex items-center gap-2.5 text-left" aria-label="FlashFrame by Cineflamma">
+        <button disabled={busy} onClick={() => next("home")} className="flex items-center gap-2.5 text-left" aria-label="FlashFrame by Cineflamma">
           <svg width="34" height="34" viewBox="0 0 34 34"><rect width="34" height="34" rx="9" style={{ fill: "var(--color-violet-300)" }} /><path d="M19.5 5 9 19h7l-2 10 11-15h-7z" style={{ fill: "var(--color-neutral-950)" }} /></svg>
           <span><b className="block text-lg font-extrabold leading-none tracking-tight">FlashFrame</b><small className="mt-1 block text-[11px] tracking-widest text-neutral-400">by Cineflamma</small></span>
         </button>
@@ -155,7 +159,7 @@ export default function Photobooth() {
         {si >= 0 && <nav className="flex gap-2 text-sm">{steps.map(([k, l], i) => <span key={k} className={`rounded-full border px-3 py-1 ${i === si ? "border-transparent bg-violet-300 font-bold text-neutral-950" : "border-white/15 text-neutral-400"} ${i !== si ? "max-sm:hidden" : ""}`}>{l}</span>)}</nav>}
       </header>
 
-      <main className="mx-auto max-w-6xl px-5 pb-16 pt-6">
+      <main className={view === "cap" ? "w-full px-3 pb-6 pt-3 sm:px-5" : "mx-auto max-w-6xl px-5 pb-16 pt-6"}>
         {view === "home" && (
           <section className="py-14 text-center">
             <h1 className="mx-auto max-w-3xl text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-6xl">Capture Your Moments, Frame Your Memories.</h1>
@@ -182,10 +186,12 @@ export default function Photobooth() {
         {view === "pay" && <PaymentGate prices={{ single: cfg.price, double: cfg.price8, singleEnabled: cfg.singleEnabled }} qrisSrc={cfg.qrisV ? `/api/qris?v=${cfg.qrisV}` : "/qris.png"} onPaid={(_, p) => { setN(p === "double" ? 8 : 4); setPhotos([]); next("cap"); }} onBack={() => next("home")} />}
 
         {view === "cap" && (
-          <section className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
+          <section ref={captureArea} className="ff-capture">
             <div>
-              <div className="relative aspect-video overflow-hidden rounded-2xl border border-white/10 bg-black">
-                <video ref={vid} playsInline muted className="h-full w-full object-cover" />
+              <div className="ff-camera relative overflow-hidden rounded-2xl border border-white/10 bg-black">
+                <video ref={vid} playsInline muted className="h-full w-full object-contain" />
+                <span className="absolute left-3 top-3 rounded-full bg-black/70 px-3 py-1 text-xs">LIVE · {photos.length}/{n}</span>
+                <button className="absolute right-3 top-3 z-10 rounded-lg bg-black/70 px-3 py-2 text-sm" onClick={toggleFullscreen}>{fullScreen ? "Keluar fullscreen" : "⛶ Fullscreen"}</button>
                 {count > 0 && <div className="absolute inset-0 flex items-center justify-center text-[clamp(80px,22vw,180px)] font-extrabold text-white drop-shadow-2xl">{count}</div>}
                 {flash && <div className="absolute inset-0 animate-pulse bg-white" />}
                 {!camReady && <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-neutral-300">{camErr || "Menyiapkan kamera. Izinkan akses kamera di dialog browser."}{camErr && <button className={pri} onClick={() => openCam()}>Coba lagi</button>}</div>}
@@ -194,18 +200,18 @@ export default function Photobooth() {
                 <div className="flex flex-wrap items-center gap-2">
                   {!PAY_ON && [3, 4, 8].map((k) => <button key={k} disabled={busy} className={`${btn} ${n === k ? "!border-transparent !bg-violet-300 !text-neutral-950" : ""}`} onClick={() => { setN(k); setPhotos((p) => p.slice(0, k)); }}>{k === 8 ? "8 foto (2 strip)" : `${k} foto`}</button>)}
                   {PAY_ON && <span className="rounded-xl border border-white/15 px-4 py-2.5 text-sm text-neutral-300">{sheet ? "Paket 2 strip (8 foto)" : "Paket 1 strip (4 foto)"}</span>}
-                  {cams.length > 1 && <select aria-label="Pilih kamera" className="rounded-xl border border-white/15 bg-neutral-900 px-3 py-2.5" onChange={(e) => openCam(e.target.value)}>{cams.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Kamera ${i + 1}`}</option>)}</select>}
+                  {cams.length > 1 && <select disabled={busy} aria-label="Pilih kamera" className="rounded-xl border border-white/15 bg-neutral-900 px-3 py-2.5" onChange={(e) => openCam(e.target.value)}>{cams.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Kamera ${i + 1}`}</option>)}</select>}
                 </div>
                 {photos.length < n && <button className={pri} disabled={!camReady || busy} onClick={capture}>{photos.length ? "Lanjut capture" : "Capture"}</button>}
               </div>
             </div>
             <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
               <b>Hasil foto ({photos.length}/{n})</b>
-              <div className={`mt-3 grid gap-2 ${n === 3 ? "grid-cols-3" : "grid-cols-4"}`}>
-                {Array.from({ length: n }, (_, i) => <div key={i} className="relative aspect-video overflow-hidden rounded-lg border border-dashed border-white/20 bg-white/5">{photos[i] && <><ThumbCanvas src={photos[i]} /><button disabled={busy} onClick={() => retake(i)} className="absolute bottom-1 right-1 rounded-md bg-black/70 px-2 py-0.5 text-[11px]">Retake</button></>}</div>)}
+              <div className="ff-photo-row mt-3">
+                {Array.from({ length: n }, (_, i) => <div key={i} className="ff-photo-thumb relative aspect-video overflow-hidden rounded-lg border border-dashed border-white/20 bg-white/5">{photos[i] && <><ThumbCanvas src={photos[i]} /><button disabled={busy} onClick={() => retake(i)} className="absolute bottom-1 right-1 rounded-md bg-black/70 px-2 py-0.5 text-[11px]">Retake</button></>}</div>)}
               </div>
               <p className="my-4 text-sm text-neutral-400">Foto diproses di perangkat Anda sampai Anda memilih QR Code.</p>
-              <div className="flex gap-2"><button className={btn} disabled={busy || !photos.length} onClick={() => setPhotos([])}>Retake semua</button><button className={pri} disabled={photos.length < n} onClick={() => { track("session"); next("edit"); }}>Continue</button></div>
+              <div className="flex gap-2"><button className={btn} disabled={busy || !photos.length} onClick={() => setPhotos([])}>Retake semua</button><button className={pri} disabled={busy || photos.length < n} onClick={() => { track("session"); next("edit"); }}>Continue</button></div>
             </div>
           </section>
         )}
