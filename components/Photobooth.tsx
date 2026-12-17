@@ -41,6 +41,7 @@ export default function Photobooth() {
   ];
   const [n, setN] = useState(4);
   const [photos, setPhotos] = useState<HTMLCanvasElement[]>([]);
+  const [previewPhoto,setPreviewPhoto]=useState<number|null>(null);
   const [order,setOrder]=useState<number[]>([]);
   const [past,setPast]=useState<number[][]>([]), [future,setFuture]=useState<number[][]>([]);
   const [selected,setSelected]=useState<number|null>(null);
@@ -141,7 +142,7 @@ export default function Photobooth() {
   const grab = () => { const v = vid.current!, c = document.createElement("canvas"); c.width = v.videoWidth; c.height = v.videoHeight; const x=c.getContext("2d")!; x.filter=filter; x.drawImage(v, 0, 0); return c; };
   const shot = async () => { for (let k = cfg.countdown; k > 0; k--) { setCount(k); tone(660); await wait(1000); } setCount(0); if(!vid.current?.videoWidth || !stream.current?.getVideoTracks().some(t=>t.readyState==="live")) throw new Error("Kamera terputus"); const photo=grab(); tone(240); if(pro.flash){setFlash(true); setTimeout(() => setFlash(false), 340);} return photo; };
   const capture = async () => { if (busy || !camReady) return; tone(440); setBusy(true); try { let cur = photos.slice(); while (cur.length < n) { cur = [...cur, await shot()]; setPhotos(cur); await wait(600); } } catch(e) { setCount(0); setCamErr((e as Error).message); } finally { setBusy(false); } };
-  const retake = async (i: number) => { if (busy || !camReady) return; setBusy(true); try { const c = await shot(); setPhotos((p) => p.map((x, k) => (k === i ? c : x))); } catch(e) { setCount(0); setCamErr((e as Error).message); } finally { setBusy(false); } };
+  const retake = async (i: number) => { if (busy || !camReady) return; setPreviewPhoto(null); setBusy(true); try { const c = await shot(); setPhotos((p) => p.map((x, k) => (k === i ? c : x))); } catch(e) { setCount(0); setCamErr((e as Error).message); } finally { setBusy(false); } };
 
   const set = <K extends keyof Opts>(k: K, v: Opts[K]) => setO((p) => ({ ...p, [k]: v }));
   const pickExt = async (t: ExtTpl) => { try { if(t.slots.length>photos.length){flash3("Jumlah foto tidak cukup.");return;} const img = await loadExtImage(t); setAdjust({});setTarget(0); if(sheet && (t.slots.length>4 || t.h/t.w<2.2)){setDiff(false);setActive(0);setWhole({t,img});} else {setWhole(null);setExt({ t, img });} } catch { flash3("Template gagal dimuat."); } };
@@ -175,9 +176,10 @@ export default function Photobooth() {
   };
   const [pw, ph] = land ? [PAPER[paper][1], PAPER[paper][0]] : PAPER[paper];
   const next = (v: View) => { if (v !== "cap" && document.fullscreenElement === captureArea.current && document.fullscreenElement) void document.exitFullscreen().catch(() => {}); if(v==="edit") {setQr(null); if(view==="cap") setGuide(0);} else setGuide(null); setView(v); window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); };
-  const reset=()=>{setPhotos([]);setOrder([]);setPast([]);setFuture([]);setAdjust({});setSelected(null);setTarget(0);setWhole(null);setSearch("");setQr(null);setIgLoaded(false);setPrintOpen(false);setFilter("none");setSlots([{o:defaults("classic"),ext:null},{o:defaults("classic"),ext:null}]);setDiff(false);setActive(0);next("home");};
+  const reset=()=>{setPreviewPhoto(null);setPhotos([]);setOrder([]);setPast([]);setFuture([]);setAdjust({});setSelected(null);setTarget(0);setWhole(null);setSearch("");setQr(null);setIgLoaded(false);setPrintOpen(false);setFilter("none");setSlots([{o:defaults("classic"),ext:null},{o:defaults("classic"),ext:null}]);setDiff(false);setActive(0);next("home");};
   useEffect(()=>{setRemaining(0);if(view==="home"||busy||qrBusy||gifBusy||printOpen||view==="pay")return;const sec=view==="thanks"?pro.thanksSeconds:pro.idle;if(!sec)return;let deadline=Date.now()+sec*1000;const arm=()=>{deadline=Date.now()+sec*1000;setRemaining(0);};const t=setInterval(()=>{const left=Math.max(0,Math.ceil((deadline-Date.now())/1000));setRemaining(left<=15||view==="thanks"?left:0);if(left===0){clearInterval(t);reset();}},250);window.addEventListener("pointerdown",arm);window.addEventListener("keydown",arm);return()=>{clearInterval(t);window.removeEventListener("pointerdown",arm);window.removeEventListener("keydown",arm);};},[view,busy,qrBusy,gifBusy,printOpen,pro.idle,pro.thanksSeconds]);
-  useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.repeat||/INPUT|SELECT|TEXTAREA|BUTTON/.test((e.target as HTMLElement)?.tagName||""))return;if(view==="cap"&&!busy&&e.code==="Space"){e.preventDefault();void capture();}if(view==="cap"&&e.key.toLowerCase()==="f")void toggleFullscreen();};window.addEventListener("keydown",key);return()=>window.removeEventListener("keydown",key);});
+  const primaryCapture=()=>{if(busy)return;if(previewPhoto!==null){void retake(previewPhoto);return;}if(photos.length>=n){track("session",undefined,photos.length,pro.event);next("edit");return;}void capture();};
+  useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.repeat||/INPUT|SELECT|TEXTAREA|BUTTON/.test((e.target as HTMLElement)?.tagName||""))return;if(view==="cap"&&!busy&&e.code==="Space"){e.preventDefault();primaryCapture();}if(view==="cap"&&e.key.toLowerCase()==="f")void toggleFullscreen();};window.addEventListener("keydown",key);return()=>window.removeEventListener("keydown",key);});
   const gif=async(b:boolean)=>{setGifBusy(true);try{saveFile(await makeGif(photos,b),`flashframe-${b?"boomerang":"gif"}.gif`);}catch{flash3("GIF gagal dibuat.");}finally{setGifBusy(false);}};
   const steps: [View, string][] = [["cap", "1 Capture"], ["edit", "2 Customize"], ["exp", "3 Export"]];
   const si = steps.findIndex(([k]) => k === view);
@@ -200,7 +202,7 @@ export default function Photobooth() {
           <section className={`ff-enter ff-home py-14 text-center ${pro.kiosk?"ff-kiosk-home":""} ${pro.attract?"ff-attract":""}`} style={{"--event-accent":pro.color, backgroundImage:pro.kiosk&&pro.background?`linear-gradient(#09090bcc,#09090b99),url(${pro.background})`:undefined} as React.CSSProperties}>{pro.logo&&<img src={pro.logo} alt="Logo event" className="mx-auto mb-5 max-h-28"/>}{pro.event&&<h2 className="mb-4 text-2xl font-bold" style={{color:pro.color}}>{pro.event}</h2>}
             <h1 className="mx-auto max-w-3xl text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-6xl">{pro.kiosk?pro.welcome:"Capture Your Moments, Frame Your Memories."}</h1>
             <p className="mx-auto my-6 max-w-xl text-lg leading-relaxed text-neutral-400">{pro.kiosk?"Sentuh tombol untuk memulai sesi foto.":"Photobooth digital di browser. Ambil foto dengan webcam, pilih template, edit, lalu cetak, unduh, atau bagikan lewat QR Code."}</p>
-            <button className={pri + " rounded-full px-8 py-4 text-lg"} disabled={!settingsReady && online} onClick={() => { setIgLoaded(false); setN(4); setPhotos([]); next(cfg.instagramEnabled ? "instagram" : PAY_ON ? "pay" : "cap"); }}>{pro.attract?"Tap to Start":"Start Photobooth"}</button>
+            <button className={pri + " rounded-full px-8 py-4 text-lg"} disabled={!settingsReady && online} onClick={() => { setIgLoaded(false); setN(4); setPreviewPhoto(null);setPhotos([]); next(cfg.instagramEnabled ? "instagram" : PAY_ON ? "pay" : "cap"); }}>{pro.attract?"Tap to Start":"Start Photobooth"}</button>
             {pro.kiosk && <p className="mt-6 text-sm text-neutral-400">{online?"Online":"Offline · unduhan lokal tersedia"} · FlashFrame by Cineflamma</p>}{!pro.kiosk && <TemplateRow keys={visibleKeys} />}
             {!pro.kiosk && <div className="mt-12 grid gap-3 text-left sm:grid-cols-2 lg:grid-cols-3">
               {[["Kamera langsung", "Countdown 3-2-1, flash, dan 3 atau 4 foto berurutan."], ["Editor live", "Brightness, contrast, saturation, warmth, filter, teks, tanggal."], ["PNG dan JPG", "Ekspor 1x sampai 3x dari Canvas, sudah digabung dengan template."], ["Print", "Preview untuk 2x6, 4x6, dan A4, portrait atau landscape."], ["QR Code", "Tautan unduhan unik di server, bisa dipindai dari ponsel."], ["Privasi", "File dihapus otomatis 24 jam setelah dibuat."]].map(([t, d]) => <div key={t} className="rounded-2xl border border-white/10 bg-white/5 p-5"><h3 className="font-bold">{t}</h3><p className="mt-1 text-sm text-neutral-400">{d}</p></div>)}
@@ -219,35 +221,37 @@ export default function Photobooth() {
             <button className={btn + " mt-3 w-full"} onClick={() => next("home")}>Kembali</button>
           </section>
         )}
-        {view === "pay" && <PaymentGate prices={{ single: cfg.price, double: cfg.price8, singleEnabled: cfg.singleEnabled }} qrisSrc={cfg.qrisV ? `/api/qris?v=${cfg.qrisV}` : "/qris.png"} onPaid={(_, p) => { setN(p === "double" ? 8 : 4); setPhotos([]); next("cap"); }} onBack={() => next("home")} />}
+        {view === "pay" && <PaymentGate prices={{ single: cfg.price, double: cfg.price8, singleEnabled: cfg.singleEnabled }} qrisSrc={cfg.qrisV ? `/api/qris?v=${cfg.qrisV}` : "/qris.png"} onPaid={(_, p) => { setN(p === "double" ? 8 : 4); setPreviewPhoto(null);setPhotos([]); next("cap"); }} onBack={() => next("home")} />}
 
         {view === "cap" && (
           <section ref={captureArea} className="ff-capture">
             <div>
               <div className="ff-camera relative overflow-hidden rounded-2xl border border-white/10 bg-black">
                 <video ref={vid} style={{filter}} playsInline muted className="h-full w-full object-contain" />
-                <span className="absolute left-3 top-3 rounded-full bg-black/70 px-3 py-1 text-xs">LIVE · {photos.length}/{n}</span>
+                {previewPhoto!==null && photos[previewPhoto] && <div className="absolute inset-0 bg-black"><ThumbCanvas src={photos[previewPhoto]} contain /></div>}
+                <span className="absolute left-3 top-3 rounded-full bg-black/70 px-3 py-1 text-xs">{previewPhoto!==null?`PREVIEW · Foto ${previewPhoto+1}`:`LIVE · ${photos.length}/${n}`}</span>
+                {previewPhoto!==null && <button className="absolute bottom-3 left-3 z-10 rounded-lg bg-black/80 px-4 py-2" onClick={()=>setPreviewPhoto(null)}>Kembali ke kamera</button>}
                 <button className="absolute right-3 top-3 z-10 rounded-lg bg-black/70 px-3 py-2 text-sm" onClick={toggleFullscreen}>{fullScreen ? "Keluar fullscreen" : "⛶ Fullscreen"}</button>
                 {count > 0 && <div key={count} className="ff-count absolute inset-0 flex items-center justify-center text-[clamp(80px,22vw,180px)] font-extrabold text-white drop-shadow-2xl">{count}</div>}
                 {flash && <div className="ff-shutter pointer-events-none absolute inset-0 z-30 bg-white" />}
-                {!camReady && <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-neutral-300">{camErr || <span className="ff-loading">Menyiapkan kamera. Izinkan akses kamera di dialog browser.</span>}{camErr && <button className={pri} onClick={() => openCam()}>Coba lagi</button>}</div>}
+                {!camReady && previewPhoto===null && <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-neutral-300">{camErr || <span className="ff-loading">Menyiapkan kamera. Izinkan akses kamera di dialog browser.</span>}{camErr && <button className={pri} onClick={() => openCam()}>Coba lagi</button>}</div>}
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  {!PAY_ON && [3, 4, 8].map((k) => <button key={k} disabled={busy} className={`${btn} ${n === k ? "!border-transparent !bg-violet-300 !text-neutral-950" : ""}`} onClick={() => { setN(k); setPhotos((p) => p.slice(0, k)); }}>{k === 8 ? "8 foto (2 strip)" : `${k} foto`}</button>)}
+                  {!PAY_ON && [3, 4, 8].map((k) => <button key={k} disabled={busy} className={`${btn} ${n === k ? "!border-transparent !bg-violet-300 !text-neutral-950" : ""}`} onClick={() => { setPreviewPhoto(null); setN(k); setPhotos((p) => p.slice(0, k)); }}>{k === 8 ? "8 foto (2 strip)" : `${k} foto`}</button>)}
                   {PAY_ON && <span className="rounded-xl border border-white/15 px-4 py-2.5 text-sm text-neutral-300">{sheet ? "Paket 2 strip (8 foto)" : "Paket 1 strip (4 foto)"}</span>}
                   <select aria-label="Filter kamera" disabled={busy} value={filter} onChange={e=>setFilter(e.target.value)} className="rounded-xl bg-neutral-900 p-3">{[["none","Original"],["grayscale(1)","B&W"],["sepia(.65)","Vintage"],["saturate(1.4)","Vivid"],["sepia(.2) saturate(1.2)","Warm"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>{cams.length > 0 && <select value={device} disabled={busy} aria-label="Pilih kamera" className="rounded-xl border border-white/15 bg-neutral-900 px-3 py-2.5" onChange={(e) => openCam(e.target.value)}>{cams.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Kamera ${i + 1}`}</option>)}</select>}
                 </div>
-                {photos.length < n && <button className={pri} disabled={!camReady || busy} onClick={capture}>{photos.length ? "Lanjut capture" : "Capture"}</button>}
+                <button className={pri} disabled={busy || ((previewPhoto!==null || photos.length<n)&&!camReady)} onClick={primaryCapture}>{busy?"Taking photo…":previewPhoto!==null?"Capture":photos.length>=n?"Continue →":"Capture"}</button>
               </div>
             </div>
             <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
               <b>Hasil foto ({photos.length}/{n})</b>
               <div className="ff-photo-row mt-3">
-                {Array.from({ length: n }, (_, i) => <div key={i} className="ff-photo-thumb relative aspect-video overflow-hidden rounded-lg border border-dashed border-white/20 bg-white/5">{photos[i] && <><ThumbCanvas src={photos[i]} /><button disabled={busy} onClick={() => retake(i)} className="absolute bottom-1 right-1 rounded-md bg-black/70 px-2 py-0.5 text-[11px]">Retake</button></>}</div>)}
+                {Array.from({ length: n }, (_, i) => <button key={i} type="button" disabled={busy||!photos[i]} aria-label={`Preview foto ${i+1}`} aria-pressed={previewPhoto===i} onClick={()=>setPreviewPhoto(previewPhoto===i?null:i)} className={`ff-photo-thumb relative aspect-video overflow-hidden rounded-lg border bg-white/5 ${previewPhoto===i?'border-violet-300 ring-2 ring-violet-300':'border-dashed border-white/20'}`}>{photos[i] && <ThumbCanvas src={photos[i]} />}<span className="absolute bottom-1 left-1 rounded bg-black/70 px-2 text-xs">Foto {i+1}</span></button>)}
               </div>
               <p className="my-4 text-sm text-neutral-400">Foto diproses di perangkat Anda sampai Anda memilih QR Code.</p>
-              <div className="flex gap-2"><button className={btn} disabled={busy || !photos.length} onClick={() => setPhotos([])}>Retake semua</button><button className={pri} disabled={busy || photos.length < n} onClick={() => { track("session",undefined,photos.length,pro.event); next("edit"); }}>Continue</button></div>
+              <p className="mb-3 text-sm">{previewPhoto!==null?`Tekan Capture untuk mengambil ulang foto ${previewPhoto+1}. Foto lain tidak berubah.`:"Klik hasil foto untuk melihat preview dan mengambil ulang. Tekan Continue setelah semua foto siap."}</p><button className={btn} disabled={busy || !photos.length} onClick={()=>{setPreviewPhoto(null);setPhotos([]);}}>Retake semua</button>
             </div>
           </section>
         )}
@@ -318,10 +322,10 @@ export default function Photobooth() {
   );
 }
 
-function ThumbCanvas({ src }: { src: HTMLCanvasElement }) {
+function ThumbCanvas({ src,contain=false }: { src: HTMLCanvasElement;contain?:boolean }) {
   const r = useRef<HTMLCanvasElement>(null);
   useEffect(() => { const c = r.current!; c.width = src.width; c.height = src.height; c.getContext("2d")!.drawImage(src, 0, 0); }, [src]);
-  return <canvas ref={r} className="ff-thumb-enter h-full w-full object-cover" />;
+  return <canvas ref={r} className={`ff-thumb-enter h-full w-full ${contain?"object-contain":"object-cover"}`} />;
 }
 
 /** Landing previews use gradient placeholders; they are never used as camera output. */
