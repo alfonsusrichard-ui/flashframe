@@ -19,3 +19,6 @@ Camera needs HTTPS in production. Phones can only open QR links if `NEXT_PUBLIC_
 ## Deploy
 `vercel deploy`, then add a Blob store and the env vars above. Not included yet: rate limiting on `/api/upload`.
 # flashframe
+
+## V4.2 OCR pembayaran
+Admin > Pengaturan > Pembayaran: pilih Manual atau OCR. OCR menggunakan Tesseract.js di browser (model Inggris, cocok untuk angka dan teks Latin); membutuhkan internet untuk memuat aset awal. Tidak ada bukti yang dikirim ke server. OCR menampilkan teks mentah dan nominal yang diharapkan, bukan validasi transaksi. PIN tetap wajib, termasuk jika OCR gagal. Untuk memperbarui lockfile jalankan npm install sebelum build. Tidak ada migrasi Redis; default manual.

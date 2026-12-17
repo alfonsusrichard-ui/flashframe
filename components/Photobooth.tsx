@@ -47,7 +47,7 @@ export default function Photobooth() {
   const [paper, setPaper] = useState("4x6");
   const [land, setLand] = useState(false);
   // runtime settings (admin dashboard) with env fallback until the fetch returns
-  const [cfg, setCfg] = useState({ singleEnabled: true, paymentEnabled: process.env.NEXT_PUBLIC_PAYMENT_ENABLED === "true", price: Number(process.env.NEXT_PUBLIC_PRICE || 0), price8: Number(process.env.NEXT_PUBLIC_PRICE8 || 0), theme: "default", countdown: 3, qrisV: 0, instagramEnabled: false, instagramV: 0 });
+  const [cfg, setCfg] = useState({ ocrEnabled: false, singleEnabled: true, paymentEnabled: process.env.NEXT_PUBLIC_PAYMENT_ENABLED === "true", price: Number(process.env.NEXT_PUBLIC_PRICE || 0), price8: Number(process.env.NEXT_PUBLIC_PRICE8 || 0), theme: "default", countdown: 3, qrisV: 0, instagramEnabled: false, instagramV: 0 });
   const [settingsReady, setSettingsReady] = useState(false);
   const [igLoaded, setIgLoaded] = useState(false);
   const [igSrc, setIgSrc] = useState("");
@@ -87,7 +87,7 @@ export default function Photobooth() {
   const flash3 = (t: string) => { setMsg(t); setTimeout(() => setMsg(""), 3500); };
 
   useEffect(() => {
-    fetch("/api/settings", { cache: "no-store" }).then((r) => { if (!r.ok) throw new Error("Settings unavailable"); return r.json(); }).then((s) => { try { localStorage.setItem("ff:settings-cache", JSON.stringify(s)); } catch {} return s; }).catch(() => { const saved = localStorage.getItem("ff:settings-cache"); if (!saved) throw new Error("No cached settings"); return JSON.parse(saved); }).then((s) => { setCfg({ singleEnabled: s.singleEnabled !== false, paymentEnabled: !!s.paymentEnabled, price: Number(s.price) || 0, price8: Number(s.price8) || 0, theme: String(s.theme || "default"), countdown: Number(s.countdown) || 3, qrisV: Number(s.qrisV) || 0, instagramEnabled: !!s.instagramEnabled, instagramV: Number(s.instagramV) || 0 }); setSettingsReady(true); if (s.qrisV) new Image().src = `/api/qris?v=${s.qrisV}`; /* warm the cache for offline use */ }).catch(() => {});
+    fetch("/api/settings", { cache: "no-store" }).then((r) => { if (!r.ok) throw new Error("Settings unavailable"); return r.json(); }).then((s) => { try { localStorage.setItem("ff:settings-cache", JSON.stringify(s)); } catch {} return s; }).catch(() => { const saved = localStorage.getItem("ff:settings-cache"); if (!saved) throw new Error("No cached settings"); return JSON.parse(saved); }).then((s) => { setCfg({ ocrEnabled: s.ocrEnabled === true, singleEnabled: s.singleEnabled !== false, paymentEnabled: !!s.paymentEnabled, price: Number(s.price) || 0, price8: Number(s.price8) || 0, theme: String(s.theme || "default"), countdown: Number(s.countdown) || 3, qrisV: Number(s.qrisV) || 0, instagramEnabled: !!s.instagramEnabled, instagramV: Number(s.instagramV) || 0 }); setSettingsReady(true); if (s.qrisV) new Image().src = `/api/qris?v=${s.qrisV}`; /* warm the cache for offline use */ }).catch(() => {});
     fetch("/api/templates", { cache: "no-store" }).then((r) => r.json()).then((j) => { const l: ExtTpl[] = j.templates || []; setExts(l); l.forEach((t) => loadExtImage(t).catch(() => {})); /* warm the cache for offline use */ }).catch(() => {});
   }, []);
 
@@ -199,7 +199,7 @@ export default function Photobooth() {
             <button className={btn + " mt-3 w-full"} onClick={() => next("home")}>Kembali</button>
           </section>
         )}
-        {view === "pay" && <PaymentGate prices={{ single: cfg.price, double: cfg.price8, singleEnabled: cfg.singleEnabled }} qrisSrc={cfg.qrisV ? `/api/qris?v=${cfg.qrisV}` : "/qris.png"} onPaid={(_, p) => { setN(p === "double" ? 8 : 4); setPhotos([]); next("cap"); }} onBack={() => next("home")} />}
+        {view === "pay" && <PaymentGate ocrEnabled={cfg.ocrEnabled} prices={{ single: cfg.price, double: cfg.price8, singleEnabled: cfg.singleEnabled }} qrisSrc={cfg.qrisV ? `/api/qris?v=${cfg.qrisV}` : "/qris.png"} onPaid={(_, p) => { setN(p === "double" ? 8 : 4); setPhotos([]); next("cap"); }} onBack={() => next("home")} />}
 
         {view === "cap" && (
           <section ref={captureArea} className="ff-capture">

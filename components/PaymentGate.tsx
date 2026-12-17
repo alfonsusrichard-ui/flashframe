@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { enqueue, saveVerifier, verifyOffline } from "@/lib/offline";
 
 const rupiah = (v: number) => (v > 0 ? "Rp " + v.toLocaleString("id-ID") : "Gratis");
@@ -9,12 +9,30 @@ const pri = "rounded-xl bg-violet-300 px-4 py-2.5 font-extrabold text-neutral-95
 type Method = "qris" | "tunai";
 export type Pkg = "single" | "double";
 
-export default function PaymentGate({ prices, qrisSrc, onPaid, onBack }: { prices: { single: number; double: number; singleEnabled: boolean }; qrisSrc: string; onPaid: (m: Method, p: Pkg) => void; onBack: () => void }) {
+export default function PaymentGate({ prices, qrisSrc, onPaid, onBack, ocrEnabled }: { ocrEnabled: boolean; prices: { single: number; double: number; singleEnabled: boolean }; qrisSrc: string; onPaid: (m: Method, p: Pkg) => void; onBack: () => void }) {
   const [pkg, setPkg] = useState<Pkg>(prices.singleEnabled ? "single" : "double");
   const [method, setMethod] = useState<Method | null>(null);
   const [pin, setPin] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [ocrBusy, setOcrBusy] = useState(false);
+  const [ocrText, setOcrText] = useState("");
+  const [ocrError, setOcrError] = useState("");
+  const scanId = useRef(0);
+  const scan = async (file?: File) => {
+    if (!file) return;
+    const id = ++scanId.current;
+    setOcrText(""); setOcrError("");
+    if (!/^(image\/png|image\/jpeg|image\/webp)$/.test(file.type) || file.size > 8 * 1024 * 1024) { setOcrError("Gunakan PNG, JPG atau WebP maksimal 8 MB."); return; }
+    setOcrBusy(true);
+    try {
+      const { createWorker } = await import("tesseract.js");
+      const worker = await createWorker("eng");
+      try { const result = await worker.recognize(file); if (id === scanId.current) setOcrText(result.data.text.trim() || "Tidak ada teks terbaca."); }
+      finally { await worker.terminate(); }
+    } catch { if (id === scanId.current) setOcrError("OCR tidak tersedia. Petugas dapat memeriksa bukti secara manual dan memasukkan PIN."); }
+    finally { if (id === scanId.current) setOcrBusy(false); }
+  };
   const hasDouble = prices.double > 0;
   const price = pkg === "double" ? prices.double : prices.single;
 
@@ -78,6 +96,16 @@ export default function PaymentGate({ prices, qrisSrc, onPaid, onBack }: { price
         </div>
       )}
 
+      {method === "qris" && ocrEnabled && (
+        <div className="mt-4 rounded-2xl border border-white/10 bg-white/5 p-5 text-left">
+          <h3 className="font-bold">Scan bukti pembayaran</h3>
+          <p className="mt-2 text-sm text-neutral-400">Pilih screenshot dari perangkat ini. Gambar diproses di browser, bukan diunggah ke server. Petugas tetap wajib mengecek dana masuk.</p>
+          <input className="mt-3 w-full text-sm" type="file" accept="image/png,image/jpeg,image/webp" disabled={ocrBusy || busy} onChange={e => { void scan(e.target.files?.[0]); }} />
+          {ocrBusy && <p role="status" className="mt-3">Membaca bukti pembayaran…</p>}
+          {ocrError && <p role="alert" className="mt-3 text-amber-300">{ocrError}</p>}
+          {ocrText && <div className="mt-3"><p className="text-sm">Nominal yang harus dibayar: {rupiah(price)}</p><p className="text-xs text-neutral-400">Teks terbaca (belum terverifikasi):</p><pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-black/20 p-3 text-xs">{ocrText}</pre><button className={btn + " mt-2"} onClick={() => setOcrText("")}>Hapus hasil scan</button></div>}
+        </div>
+      )}
       {method && (
         <div className="mt-6 rounded-2xl border border-white/10 bg-white/5 p-5 text-left">
           <label className="block text-sm text-neutral-400">Khusus petugas: masukkan PIN setelah pembayaran diterima
