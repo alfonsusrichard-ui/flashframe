@@ -6,7 +6,7 @@ import { isTheme } from "@/lib/themes";
 export const runtime = "nodejs";
 
 export async function PUT(req: Request) {
-  if (!isAdmin(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!(await isAdmin(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const b = await req.json().catch(() => ({}));
   const price = Number(b.price), price8 = Number(b.price8 ?? 0);
   const okP = (n: number) => Number.isFinite(n) && n >= 0 && n <= 10_000_000;

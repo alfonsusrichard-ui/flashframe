@@ -57,7 +57,7 @@ export default function Admin() {
     try { await api("/api/admin/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(next) }); setCfg(next); toast("Pengaturan disimpan."); return true; }
     catch (e) { toast((e as Error).message); return false; }
   };
-  const pickTheme = async (id: string) => { if (await saveCfg({ ...cfg, theme: id })) document.documentElement.dataset.theme = id; };
+  const pickTheme = async (id: string) => { await saveCfg({ ...cfg, theme: id }); };
 
   const sum = (k: string) => (stats?.days || []).reduce((a, d) => a + (Number(d[k]) || 0), 0);
   const nameOf = (k: string) => (k.startsWith("ext:") ? tpls.find((t) => "ext:" + t.id === k)?.name ?? k : TPL[k as TplKey]?.n ?? k);
@@ -76,8 +76,8 @@ export default function Admin() {
   return (
     <main className="ff-admin">
       <aside className="ff-admin-side"><div className="ff-admin-brand"><span>FF</span><div>FlashFrame<small>ADMIN WORKSPACE</small></div></div>
-      <nav className="ff-admin-nav">{([["stat", "Ringkasan"], ["set", "Pengaturan"], ["tpl", "Template"]] as const).map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={`${btn} ${tab === k ? "!border-transparent !bg-violet-300 !text-neutral-950" : ""}`}>{l}</button>)}</nav><div className="ff-admin-sidefoot"><a href="/" className={btn}>Buka photobooth</a><button className={btn} onClick={logout}>Keluar</button></div></aside><div className="ff-admin-content">      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div><h1 className="text-2xl font-extrabold">{tab === "stat" ? "Ringkasan dashboard" : tab === "set" ? "Pengaturan photobooth" : "Manajemen template"}</h1><p className="text-sm text-neutral-400">FlashFrame by Cineflamma</p></div>
+      <nav className="ff-admin-nav">{([["stat", "Ringkasan"], ["set", "Pengaturan"], ["tpl", "Template"]] as const).map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={`${btn} ${tab === k ? "!border-transparent !bg-violet-300 !text-neutral-950" : ""}`}>{l}</button>)}</nav><div className="ff-nav-label">PENGATURAN</div>      {<nav className="ff-settings-nav" aria-label="Kategori pengaturan">{[["payment","Pembayaran"],["instagram","Instagram"],["camera","Kamera"],["branding","Tema & Branding"],["kiosk","Kiosk & Sesi"],["sound","Suara & Animasi"],["backup","Backup & Restore"],["history","Riwayat lokal"],["offline","Mode Offline"],["security","Keamanan"]].map(([id,label])=><button key={id} aria-pressed={tab==="set" && category===id} onClick={()=>{setTab("set");setCategory(id)}}>{label}</button>)}</nav>}<div className="ff-admin-sidefoot"><a href="/" className={btn}>Buka photobooth</a><button className={btn} onClick={logout}>Keluar</button></div></aside><div className="ff-admin-content">      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div><h1 className="text-2xl font-extrabold">{tab === "stat" ? "Ringkasan dashboard" : tab === "set" ? ({payment:"Pembayaran",instagram:"Instagram",camera:"Kamera",branding:"Tema & Branding",kiosk:"Kiosk & Sesi",sound:"Suara & Animasi",backup:"Backup & Restore",history:"Riwayat lokal",offline:"Mode Offline",security:"Keamanan"} as Record<string,string>)[category] : "Manajemen template"}</h1><p className="text-sm text-neutral-400">FlashFrame by Cineflamma</p></div>
         <div className="flex gap-2"><a href="/" className={btn}>Lihat situs</a><button className={btn} onClick={logout}>Keluar</button></div>
       </header>
 
@@ -102,8 +102,9 @@ export default function Admin() {
         </section>
       )}
 
-      {tab === "set" && <nav className="ff-settings-nav" aria-label="Kategori pengaturan">{[["payment","Pembayaran"],["instagram","Instagram"],["camera","Kamera"],["branding","Tema & Branding"],["kiosk","Kiosk & Sesi"],["sound","Suara & Animasi"],["backup","Backup & Restore"],["history","Riwayat lokal"],["offline","Mode Offline"]].map(([id,label])=><button key={id} aria-pressed={category===id} onClick={()=>setCategory(id)}>{label}</button>)}</nav>}
-      {tab === "set" && <ProAdmin category={category} />}
+
+      {tab === "set" && category !== "security" && <ProAdmin category={category} />}
+      {tab === "set" && category === "security" && <PasswordCard onSaved={()=>{setAuthed(false);setErr("Password diubah. Masuk kembali.");}} />}
       {tab === "set" && category === "payment" && (
         <section className={card + " ff-enter mt-6"}>
           <b>Pembayaran</b>
@@ -318,4 +319,9 @@ function InstagramCard({ onMsg }: { onMsg: (m: string) => void }) {
     <label className="mt-5 flex items-center gap-3"><input type="checkbox" checked={!!cfg?.enabled} disabled={!cfg?.v || busy} onChange={e => run({ method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: e.target.checked }) })} /> Wajib follow Instagram</label>
     <p className="mt-2 text-xs text-neutral-400">Maksimal 1 MB. Nonaktifkan pembayaran untuk sesi tanpa PIN. Muat ulang photobooth setelah mengubah pengaturan.</p>
   </section>;
+}
+
+function PasswordCard({onSaved}:{onSaved:()=>void}) {
+ const [current,setCurrent]=useState(""); const [next,setNext]=useState(""); const [confirm,setConfirm]=useState(""); const [error,setError]=useState(""); const [busy,setBusy]=useState(false);
+ return <section className={card+" mt-6"}><h2 className="text-lg font-bold">Ubah password admin</h2><p className="mt-2 text-sm text-neutral-400">Password minimal 12 karakter. Semua sesi admin lama akan berakhir.</p><form className="mt-6 grid gap-4 md:grid-cols-2" onSubmit={async e=>{e.preventDefault();setBusy(true);setError("");try{await api("/api/admin/password",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({current,next,confirm})});onSaved();}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}><label className="md:col-span-2">Password lama<input required type="password" autoComplete="current-password" className={input+" mt-2"} value={current} onChange={e=>setCurrent(e.target.value)}/></label><label>Password baru<input required minLength={12} maxLength={128} type="password" autoComplete="new-password" className={input+" mt-2"} value={next} onChange={e=>setNext(e.target.value)}/></label><label>Konfirmasi password<input required type="password" autoComplete="new-password" className={input+" mt-2"} value={confirm} onChange={e=>setConfirm(e.target.value)}/></label>{error&&<p role="alert" className="text-red-300 md:col-span-2">{error}</p>}<div><button className={pri} disabled={busy||next.length<12||next!==confirm}>Simpan password</button></div></form></section>;
 }

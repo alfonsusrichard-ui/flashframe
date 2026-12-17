@@ -9,13 +9,13 @@ const deny = () => NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 const bad = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s });
 
 export async function GET(req: Request) {
-  if (!isAdmin(req)) return deny();
+  if (!(await isAdmin(req))) return deny();
   const q = await getQris();
   return NextResponse.json({ v: q?.v ?? 0 }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(req: Request) {
-  if (!isAdmin(req)) return deny();
+  if (!(await isAdmin(req))) return deny();
   if (!redis) return bad("Redis belum terhubung.", 503);
   try {
     const file = (await req.formData()).get("file");
@@ -34,7 +34,7 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  if (!isAdmin(req)) return deny();
+  if (!(await isAdmin(req))) return deny();
   const old = await getQris();
   if (old) { await setQris(null); try { await del(old.url); } catch {} }
   return NextResponse.json({ ok: true });

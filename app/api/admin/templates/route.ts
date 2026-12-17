@@ -9,12 +9,12 @@ const deny = () => NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 const bad = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s });
 
 export async function GET(req: Request) {
-  if (!isAdmin(req)) return deny();
+  if (!(await isAdmin(req))) return deny();
   return NextResponse.json({ connected: !!redis, templates: await getTemplates() }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(req: Request) {
-  if (!isAdmin(req)) return deny();
+  if (!(await isAdmin(req))) return deny();
   if (!redis) return bad("Redis belum terhubung.", 503);
   try {
     const f = await req.formData();
@@ -38,7 +38,7 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
-  if (!isAdmin(req)) return deny();
+  if (!(await isAdmin(req))) return deny();
   const b = await req.json().catch(() => ({}));
   const list = await getTemplates();
   const t = list.find((x) => x.id === b.id);
@@ -50,7 +50,7 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  if (!isAdmin(req)) return deny();
+  if (!(await isAdmin(req))) return deny();
   const id = new URL(req.url).searchParams.get("id");
   const list = await getTemplates();
   const t = list.find((x) => x.id === id);

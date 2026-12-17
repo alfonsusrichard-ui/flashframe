@@ -95,3 +95,24 @@ html:is([data-theme="christmas"],[data-theme="evergreen"],[data-theme="winter"],
 html[data-theme="winter"] .ff-home::before{filter:saturate(.15) brightness(1.5)}
 html[data-theme="cozy"] .ff-home::before{filter:saturate(.55) sepia(.25)}
 @media(prefers-reduced-motion:reduce){.ff-settings-nav button{transition:none}}
+
+/* Admin workspace independent from booth theme */
+body:has(.ff-admin-root) {background:#101116;}
+body:has(.ff-admin-root) .ff-snow {display:none!important;}
+.ff-admin-root {--color-violet-300:#b9a7ff;--color-neutral-950:#101116;--color-neutral-900:#1b1d26;min-height:100vh;background:#101116;}
+.ff-admin {grid-template-columns:260px minmax(0,1fr);background:#101116;}
+.ff-admin-side {background:#171922;gap:16px;padding:24px 16px;overflow-y:auto;}
+.ff-admin-content {max-width:none;margin:0;padding:32px clamp(20px,3vw,56px);}
+.ff-admin-content .rounded-2xl {background:#1a1d27;border:1px solid #303341;border-radius:16px;}
+.ff-admin-content header {padding:0 0 22px;}
+.ff-admin-nav {gap:5px;}
+.ff-admin-nav button {padding:11px 14px;}
+.ff-nav-label {font-size:10px;letter-spacing:.13em;color:#a1a1aa;padding:0 12px;}
+.ff-admin-side .ff-settings-nav {display:flex;flex-direction:column;align-items:stretch;gap:4px;margin:0;padding:0;background:none;border:0;overflow:visible;}
+.ff-admin-side .ff-settings-nav button {text-align:left;padding:10px 14px;border:0;background:transparent;border-radius:9px;color:#b9bbc8;}
+.ff-admin-side .ff-settings-nav button[aria-pressed=true] {background:#b9a7ff;color:#171922;font-weight:700;}
+.ff-admin-content input[type=checkbox] {appearance:none;flex-shrink:0;width:38px;height:22px;border-radius:20px;background:#454957;position:relative;cursor:pointer;transition:background .15s;}
+.ff-admin-content input[type=checkbox]:before {content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:white;transition:transform .15s;}
+.ff-admin-content input[type=checkbox]:checked {background:#8064d8;}
+.ff-admin-content input[type=checkbox]:checked:before {transform:translateX(16px);}
+@media(max-width:760px){.ff-admin{display:block}.ff-admin-side{height:auto;position:relative}.ff-admin-side .ff-settings-nav{flex-direction:row;flex-wrap:wrap}.ff-admin-content{padding:20px 16px}}
