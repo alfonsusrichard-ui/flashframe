@@ -30,7 +30,7 @@ export default function Admin() {
   const [days, setDays] = useState(7);
   const [stats, setStats] = useState<Stats | null>(null);
   const [tpls, setTpls] = useState<Meta[]>([]);
-  const [cfg, setCfg] = useState({ ocrEnabled: false, singleEnabled: true, paymentEnabled: false, price: 0, price8: 0, theme: "default", countdown: 3 });
+  const [cfg, setCfg] = useState({ singleEnabled: true, paymentEnabled: false, price: 0, price8: 0, theme: "default", countdown: 3 });
   const [priceStr, setPriceStr] = useState("0");
   const [price8Str, setPrice8Str] = useState("0");
   const [msg, setMsg] = useState("");
@@ -42,7 +42,7 @@ export default function Admin() {
       setStats(s); setTpls(t.templates || []); setAuthed(true);
     } catch (e) { if ((e as Error).message === "401") { setAuthed(false); return; } setAuthed(true); toast((e as Error).message); }
     const c = await fetch("/api/settings", { cache: "no-store" }).then((r) => r.json()).catch(() => null);
-    if (c) { setCfg({ ocrEnabled: c.ocrEnabled === true, singleEnabled: c.singleEnabled !== false, paymentEnabled: !!c.paymentEnabled, price: Number(c.price) || 0, price8: Number(c.price8) || 0, theme: String(c.theme || "default"), countdown: Number(c.countdown) || 3 }); setPriceStr(String(c.price || 0)); setPrice8Str(String(c.price8 || 0)); }
+    if (c) { setCfg({ singleEnabled: c.singleEnabled !== false, paymentEnabled: !!c.paymentEnabled, price: Number(c.price) || 0, price8: Number(c.price8) || 0, theme: String(c.theme || "default"), countdown: Number(c.countdown) || 3 }); setPriceStr(String(c.price || 0)); setPrice8Str(String(c.price8 || 0)); }
   }, [days]);
   useEffect(() => { load(); }, [load]);
 
@@ -105,8 +105,6 @@ export default function Admin() {
       {tab === "set" && (
         <section className={card + " ff-enter mt-6"}>
           <b>Pembayaran</b>
-          <label className="mt-4 block text-sm">Metode verifikasi QRIS<select className={input + " mt-2"} value={cfg.ocrEnabled ? "ocr" : "manual"} onChange={e => saveCfg({...cfg, ocrEnabled: e.target.value === "ocr"})}><option value="manual">Manual — PIN petugas</option><option value="ocr">OCR — bukti pembayaran + PIN petugas</option></select></label>
-          <p className="mt-2 text-xs text-neutral-400">OCR hanya membaca gambar. Petugas tetap harus memastikan dana diterima.</p>
           <label className="mt-4 flex items-center gap-3"><input type="checkbox" className="h-5 w-5" checked={cfg.paymentEnabled} onChange={(e) => saveCfg({ ...cfg, paymentEnabled: e.target.checked })} /> <span>Wajib bayar sebelum foto ({cfg.paymentEnabled ? "aktif" : "nonaktif"})</span></label>
           <label className="mt-5 flex items-center gap-3"><input type="checkbox" checked={cfg.singleEnabled} onChange={e => saveCfg({ ...cfg, singleEnabled: e.target.checked })} /> Tampilkan paket 4 foto</label>
           <p className="mt-2 text-xs text-neutral-400">Untuk menghapus paket 4 foto, simpan harga paket 8 foto terlebih dahulu, lalu nonaktifkan opsi ini.</p>
@@ -149,11 +147,11 @@ export default function Admin() {
         <section className="ff-enter mt-6 space-y-5">
           <Uploader onSaved={() => { toast("Template ditambahkan."); load(); }} onError={toast} />
           <div className={card}>
-            <b>Template khusus ({tpls.length})</b>
+            <b>Koleksi template Canva ({tpls.length})</b>
             {!tpls.length && <p className="mt-2 text-sm text-neutral-400">Belum ada template dari Canva.</p>}
             <ul className="mt-3 space-y-2">{tpls.map((t) => (
               <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2">
-                <span>{t.name} <span className="text-xs text-neutral-400">· {t.slots.length} jendela · {t.w}x{t.h}px</span></span>
+                <span>{t.name} <span className="text-xs text-neutral-400">· {t.slots.length === 8 ? "Khusus 8 foto" : "Reguler"} · {t.slots.length} jendela · {t.w}x{t.h}px</span></span>
                 <span className="flex gap-2">
                   <button className={btn} onClick={() => api("/api/admin/templates", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: t.id, enabled: !t.enabled }) }).then(load).catch((e) => toast(e.message))}>{t.enabled ? "Nonaktifkan" : "Aktifkan"}</button>
                   <button className={btn} onClick={() => confirm(`Hapus template "${t.name}"?`) && api(`/api/admin/templates?id=${t.id}`, { method: "DELETE" }).then(load).catch((e) => toast(e.message))}>Hapus</button>
@@ -209,7 +207,7 @@ function Uploader({ onSaved, onError }: { onSaved: () => void; onError: (m: stri
   return (
     <div className={card}>
       <b>Tambah template dari Canva</b>
-      <p className="mt-1 text-sm text-neutral-400">Di Canva, buat desain 1200 x 3600 px (rasio 1:3, strip 2x6 inci) dengan 4 jendela foto. Isi tiap jendela dengan warna solid magenta (#FF00FF), lalu unduh sebagai PNG. Jendela dideteksi otomatis.</p>
+      <p className="mt-1 text-sm text-neutral-400">Di Canva, buat desain reguler 1200 x 3600 px dengan 4 jendela, atau desain khusus 1200 x 1800 px (4R) dengan tepat 8 jendela foto. Isi tiap jendela dengan warna solid magenta (#FF00FF), lalu unduh sebagai PNG. Jendela dideteksi otomatis.</p>
       <input type="file" accept="image/png" className="mt-4 block text-sm" onChange={(e) => onFile(e.target.files?.[0])} />
       {img && (
         <div className="mt-4 grid gap-5 md:grid-cols-[280px_1fr]">
@@ -218,9 +216,9 @@ function Uploader({ onSaved, onError }: { onSaved: () => void; onError: (m: stri
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={useKey} onChange={(e) => setUseKey(e.target.checked)} /> Jendela berwarna solid (hapus warna ini)</label>
             {useKey && <div className="mt-3 flex items-center gap-3 text-sm text-neutral-400">Warna <input type="color" value={key} onChange={(e) => setKey(e.target.value)} className="h-8 w-11 rounded border border-white/15 bg-transparent" /> Toleransi <input type="range" min={10} max={160} value={tol} onChange={(e) => setTol(+e.target.value)} className="accent-violet-300" /> {tol}</div>}
             <p className={`mt-3 text-sm ${out && out.slots.length ? "text-emerald-300" : "text-amber-200"}`}>{out ? (out.slots.length ? `${out.slots.length} jendela foto terdeteksi (angka biru di pratinjau).` : "Belum ada jendela terdeteksi. Cek warna dan toleransi.") : "Memproses…"}</p>
-            {out && Math.abs(out.c.height / out.c.width - 3) > 0.05 && <p className="mt-1 text-xs text-amber-200">Rasio gambar {(out.c.height / out.c.width).toFixed(2)} : 1. Ukuran ideal 1 : 3 (misalnya 1200 x 3600 px) agar pas saat dicetak 2 strip di kertas 4R.</p>}
+            {out && Math.abs(out.c.height / out.c.width - (out.slots.length===8?1.5:3)) > 0.05 && <p className="mt-1 text-xs text-amber-200">Rasio gambar {(out.c.height / out.c.width).toFixed(2)} : 1. Ukuran ideal {out.slots.length===8 ? "1200 x 1800 px (4R utuh)" : "1200 x 3600 px (strip)"}.</p>}
             <label className="mt-4 block text-sm text-neutral-400">Nama template<input className={input + " mt-1"} maxLength={40} value={name} onChange={(e) => setName(e.target.value)} /></label>
-            <button className={pri + " mt-4"} disabled={busy || !out || !out.slots.length || !name.trim()} onClick={save}>{busy ? "Menyimpan…" : "Simpan template"}</button>
+            <button className={pri + " mt-4"} disabled={busy || !out || ![1,2,3,4,8].includes(out.slots.length) || !name.trim()} onClick={save}>{busy ? "Menyimpan…" : "Simpan template"}</button>
           </div>
         </div>
       )}

@@ -47,17 +47,19 @@ export default function Photobooth() {
   const [paper, setPaper] = useState("4x6");
   const [land, setLand] = useState(false);
   // runtime settings (admin dashboard) with env fallback until the fetch returns
-  const [cfg, setCfg] = useState({ ocrEnabled: false, singleEnabled: true, paymentEnabled: process.env.NEXT_PUBLIC_PAYMENT_ENABLED === "true", price: Number(process.env.NEXT_PUBLIC_PRICE || 0), price8: Number(process.env.NEXT_PUBLIC_PRICE8 || 0), theme: "default", countdown: 3, qrisV: 0, instagramEnabled: false, instagramV: 0 });
+  const [cfg, setCfg] = useState({ singleEnabled: true, paymentEnabled: process.env.NEXT_PUBLIC_PAYMENT_ENABLED === "true", price: Number(process.env.NEXT_PUBLIC_PRICE || 0), price8: Number(process.env.NEXT_PUBLIC_PRICE8 || 0), theme: "default", countdown: 3, qrisV: 0, instagramEnabled: false, instagramV: 0 });
   const [settingsReady, setSettingsReady] = useState(false);
   const [igLoaded, setIgLoaded] = useState(false);
   const [igSrc, setIgSrc] = useState("");
   const [exts, setExts] = useState<ExtTpl[]>([]);
   // One template slot per strip. In the 8-photo package each strip can have its own template.
   const [slots, setSlots] = useState<[Slot, Slot]>([{ o: defaults("classic"), ext: null }, { o: defaults("classic"), ext: null }]);
+  const [whole, setWhole] = useState<ExtState>(null);
+  const [search, setSearch] = useState("");
   const [diff, setDiff] = useState(false); // strip 2 uses its own template
   const [active, setActive] = useState<0 | 1>(0); // which strip the customize panel edits
   const idx = n === 8 && diff ? active : 0;
-  const o = slots[idx].o, ext = slots[idx].ext;
+  const o = slots[idx].o, ext = n === 8 && whole ? whole : slots[idx].ext;
   const patch = (p: Partial<Slot>) => setSlots((s) => { const m: [Slot, Slot] = [s[0], s[1]]; m[idx] = { ...m[idx], ...p }; return m; });
   const setO = (v: Opts | ((p: Opts) => Opts)) => setSlots((s) => { const m: [Slot, Slot] = [s[0], s[1]]; m[idx] = { ...m[idx], o: typeof v === "function" ? v(m[idx].o) : v }; return m; });
   const setExt = (e: ExtState) => patch({ ext: e });
@@ -81,13 +83,13 @@ export default function Photobooth() {
   const pageStyle = useRef<HTMLStyleElement | null>(null);
 
   const used = useCallback(() => (o.tpl === "custom" ? photos.slice(0, Math.min(o.use, photos.length)) : photos), [o.tpl, o.use, photos]);
-  const paint = useCallback((c: HTMLCanvasElement, sc: number) => { if (sheet && photos.length >= 8) { const b = slots[diff ? 1 : 0]; renderSheet(c, sc, photos, slots[0].o, slots[0].ext, b.o, b.ext); } else if (ext) renderExt(c, sc, photos, o, ext.t, ext.img); else render(c, sc, used(), o); if(mark){const w=Math.min(c.width*.18,mark.width*sc),h=w*mark.height/mark.width;c.getContext("2d")!.drawImage(mark,c.width-w-12,c.height-h-12,w,h);} }, [sheet, ext, photos, o, used, slots, diff,mark]);
+  const paint = useCallback((c: HTMLCanvasElement, sc: number) => { if (sheet && whole) renderExt(c, sc, photos, o, whole.t, whole.img); else if (sheet && photos.length >= 8) { const b = slots[diff ? 1 : 0]; renderSheet(c, sc, photos, slots[0].o, slots[0].ext, b.o, b.ext); } else if (ext) renderExt(c, sc, photos, o, ext.t, ext.img); else render(c, sc, used(), o); if(mark){const w=Math.min(c.width*.18,mark.width*sc),h=w*mark.height/mark.width;c.getContext("2d")!.drawImage(mark,c.width-w-12,c.height-h-12,w,h);} }, [sheet, whole, ext, photos, o, used, slots, diff,mark]);
   const final = (sc: number) => { const c = document.createElement("canvas"); paint(c, sc); return c; };
   const tplKey = ext ? "ext:" + ext.t.id : o.tpl;
   const flash3 = (t: string) => { setMsg(t); setTimeout(() => setMsg(""), 3500); };
 
   useEffect(() => {
-    fetch("/api/settings", { cache: "no-store" }).then((r) => { if (!r.ok) throw new Error("Settings unavailable"); return r.json(); }).then((s) => { try { localStorage.setItem("ff:settings-cache", JSON.stringify(s)); } catch {} return s; }).catch(() => { const saved = localStorage.getItem("ff:settings-cache"); if (!saved) throw new Error("No cached settings"); return JSON.parse(saved); }).then((s) => { setCfg({ ocrEnabled: s.ocrEnabled === true, singleEnabled: s.singleEnabled !== false, paymentEnabled: !!s.paymentEnabled, price: Number(s.price) || 0, price8: Number(s.price8) || 0, theme: String(s.theme || "default"), countdown: Number(s.countdown) || 3, qrisV: Number(s.qrisV) || 0, instagramEnabled: !!s.instagramEnabled, instagramV: Number(s.instagramV) || 0 }); setSettingsReady(true); if (s.qrisV) new Image().src = `/api/qris?v=${s.qrisV}`; /* warm the cache for offline use */ }).catch(() => {});
+    fetch("/api/settings", { cache: "no-store" }).then((r) => { if (!r.ok) throw new Error("Settings unavailable"); return r.json(); }).then((s) => { try { localStorage.setItem("ff:settings-cache", JSON.stringify(s)); } catch {} return s; }).catch(() => { const saved = localStorage.getItem("ff:settings-cache"); if (!saved) throw new Error("No cached settings"); return JSON.parse(saved); }).then((s) => { setCfg({ singleEnabled: s.singleEnabled !== false, paymentEnabled: !!s.paymentEnabled, price: Number(s.price) || 0, price8: Number(s.price8) || 0, theme: String(s.theme || "default"), countdown: Number(s.countdown) || 3, qrisV: Number(s.qrisV) || 0, instagramEnabled: !!s.instagramEnabled, instagramV: Number(s.instagramV) || 0 }); setSettingsReady(true); if (s.qrisV) new Image().src = `/api/qris?v=${s.qrisV}`; /* warm the cache for offline use */ }).catch(() => {});
     fetch("/api/templates", { cache: "no-store" }).then((r) => r.json()).then((j) => { const l: ExtTpl[] = j.templates || []; setExts(l); l.forEach((t) => loadExtImage(t).catch(() => {})); /* warm the cache for offline use */ }).catch(() => {});
   }, []);
 
@@ -125,7 +127,7 @@ export default function Photobooth() {
   const retake = async (i: number) => { if (busy || !camReady) return; setBusy(true); try { const c = await shot(); setPhotos((p) => p.map((x, k) => (k === i ? c : x))); } catch(e) { setCount(0); setCamErr((e as Error).message); } finally { setBusy(false); } };
 
   const set = <K extends keyof Opts>(k: K, v: Opts[K]) => setO((p) => ({ ...p, [k]: v }));
-  const pickExt = async (t: ExtTpl) => { try { const img = await loadExtImage(t); setExt({ t, img }); } catch { flash3("Template gagal dimuat."); } };
+  const pickExt = async (t: ExtTpl) => { try { const img = await loadExtImage(t); if(t.slots.length === 8 && sheet){setDiff(false);setActive(0);setWhole({t,img});} else {setWhole(null);setExt({ t, img });} } catch { flash3("Template gagal dimuat."); } };
   const download = async (fmt: "png" | "jpg") => {
     try {
       let c = final(res);
@@ -154,8 +156,8 @@ export default function Photobooth() {
     setTimeout(() => window.print(), 100);
   };
   const [pw, ph] = land ? [PAPER[paper][1], PAPER[paper][0]] : PAPER[paper];
-  const next = (v: View) => { if (v !== "cap" && document.fullscreenElement === captureArea.current && document.fullscreenElement) void document.exitFullscreen().catch(() => {}); setView(v); window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); };
-  const reset=()=>{setPhotos([]);setQr(null);setIgLoaded(false);setPrintOpen(false);setFilter("none");setSlots([{o:defaults("classic"),ext:null},{o:defaults("classic"),ext:null}]);setDiff(false);setActive(0);next("home");};
+  const next = (v: View) => { if (v !== "cap" && document.fullscreenElement === captureArea.current && document.fullscreenElement) void document.exitFullscreen().catch(() => {}); if(v==="edit") setQr(null); setView(v); window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); };
+  const reset=()=>{setPhotos([]);setWhole(null);setSearch("");setQr(null);setIgLoaded(false);setPrintOpen(false);setFilter("none");setSlots([{o:defaults("classic"),ext:null},{o:defaults("classic"),ext:null}]);setDiff(false);setActive(0);next("home");};
   useEffect(()=>{setRemaining(0);if(view==="home"||busy||qrBusy||gifBusy||printOpen||view==="pay")return;const sec=view==="thanks"?pro.thanksSeconds:pro.idle;if(!sec)return;let deadline=Date.now()+sec*1000;const arm=()=>{deadline=Date.now()+sec*1000;setRemaining(0);};const t=setInterval(()=>{const left=Math.max(0,Math.ceil((deadline-Date.now())/1000));setRemaining(left<=15||view==="thanks"?left:0);if(left===0){clearInterval(t);reset();}},250);window.addEventListener("pointerdown",arm);window.addEventListener("keydown",arm);return()=>{clearInterval(t);window.removeEventListener("pointerdown",arm);window.removeEventListener("keydown",arm);};},[view,busy,qrBusy,gifBusy,printOpen,pro.idle,pro.thanksSeconds]);
   useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.repeat||/INPUT|SELECT|TEXTAREA|BUTTON/.test((e.target as HTMLElement)?.tagName||""))return;if(view==="cap"&&!busy&&e.code==="Space"){e.preventDefault();void capture();}if(view==="cap"&&e.key.toLowerCase()==="f")void toggleFullscreen();};window.addEventListener("keydown",key);return()=>window.removeEventListener("keydown",key);});
   const gif=async(b:boolean)=>{setGifBusy(true);try{saveFile(await makeGif(photos,b),`flashframe-${b?"boomerang":"gif"}.gif`);}catch{flash3("GIF gagal dibuat.");}finally{setGifBusy(false);}};
@@ -199,7 +201,7 @@ export default function Photobooth() {
             <button className={btn + " mt-3 w-full"} onClick={() => next("home")}>Kembali</button>
           </section>
         )}
-        {view === "pay" && <PaymentGate ocrEnabled={cfg.ocrEnabled} prices={{ single: cfg.price, double: cfg.price8, singleEnabled: cfg.singleEnabled }} qrisSrc={cfg.qrisV ? `/api/qris?v=${cfg.qrisV}` : "/qris.png"} onPaid={(_, p) => { setN(p === "double" ? 8 : 4); setPhotos([]); next("cap"); }} onBack={() => next("home")} />}
+        {view === "pay" && <PaymentGate prices={{ single: cfg.price, double: cfg.price8, singleEnabled: cfg.singleEnabled }} qrisSrc={cfg.qrisV ? `/api/qris?v=${cfg.qrisV}` : "/qris.png"} onPaid={(_, p) => { setN(p === "double" ? 8 : 4); setPhotos([]); next("cap"); }} onBack={() => next("home")} />}
 
         {view === "cap" && (
           <section ref={captureArea} className="ff-capture">
@@ -238,20 +240,20 @@ export default function Photobooth() {
             <div className="sticky top-20 flex justify-center self-start rounded-2xl border border-white/10 bg-white/5 p-5"><canvas ref={cv} className="h-auto max-h-[74vh] max-w-full shadow-2xl" /></div>
             {view === "edit" ? (
               <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
-                {sheet && (
+                {sheet && !whole && (
                   <div className="mb-4 rounded-xl border border-white/10 bg-white/5 p-3">
                     <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={diff} onChange={(e) => { const on = e.target.checked; setDiff(on); if (on) { setSlots((s) => [s[0], { ...s[0] }]); setActive(1); } else setActive(0); }} /> Template berbeda untuk tiap strip</label>
                     {diff && <div className="mt-3 grid grid-cols-2 gap-2">{([0, 1] as const).map((i) => <button key={i} onClick={() => setActive(i)} className={`${btn} !py-2 ${active === i ? "!bg-violet-300 !text-neutral-950" : ""}`}>Strip {i + 1} {i === 0 ? "(kiri)" : "(kanan)"}</button>)}</div>}
                     {diff && <p className="mt-2 text-xs text-neutral-400">Pilih strip, lalu atur template dan tampilannya. Pratinjau menampilkan kedua strip.</p>}
                   </div>
                 )}
-                <b>Template</b>
-                <div className="mt-2 grid grid-cols-3 gap-2">{visibleKeys.filter((k) => !(sheet && k === "custom")).map((k) => <button key={k} onClick={() => { setExt(null); setO({ ...defaults(k), text: o.text, date: o.date, use: o.use }); }} className={`rounded-lg border px-1 py-2 text-xs ${!ext && o.tpl === k ? "border-violet-300 bg-violet-300/20 font-bold" : "border-white/15 bg-white/5"}`}>{TPL[k].n}</button>)}</div>
-                {exts.length > 0 && <>
-                  <p className="mb-2 mt-4 text-xs uppercase tracking-widest text-neutral-400">Template khusus</p>
-                  <div className="grid grid-cols-3 gap-2">{exts.map((t) => <button key={t.id} onClick={() => pickExt(t)} className={`rounded-lg border px-1 py-2 text-xs ${ext?.t.id === t.id ? "border-violet-300 bg-violet-300/20 font-bold" : "border-white/15 bg-white/5"}`}>{t.name}</button>)}</div>
-                </>}
-                {ext && <p className="mt-3 rounded-lg bg-white/5 p-3 text-xs text-neutral-300">Template ini punya {ext.t.slots.length} jendela foto{(sheet ? 4 : photos.length) !== ext.t.slots.length ? `, sedangkan satu strip berisi ${sheet ? 4 : photos.length} foto.` : "."} Teks, tanggal, dan bingkai mengikuti desainnya.</p>}
+                <h2 className="text-xl font-extrabold">Template studio</h2>
+                <input aria-label="Cari template" placeholder="Cari template…" value={search} onChange={e=>setSearch(e.target.value)} className="ff-search mt-3 w-full" />
+                <p className="mt-4 mb-2 text-xs uppercase tracking-widest text-neutral-400">Koleksi template</p>
+                <div className="ff-template-grid">{visibleKeys.filter(k=>!(sheet && k==="custom") && TPL[k].n.toLowerCase().includes(search.toLowerCase())).map(k=><button key={k} onClick={()=>{setWhole(null);setExt(null);setO({...defaults(k),text:o.text,date:o.date,use:o.use});}} className={`ff-template-tile ${!ext && o.tpl===k?"ff-selected":""}`}><span className="ff-template-icon">▤</span>{TPL[k].n}</button>)}{exts.filter(t=>t.slots.length!==8 && t.name.toLowerCase().includes(search.toLowerCase())).map(t=><button key={t.id} onClick={()=>pickExt(t)} className={`ff-template-tile ${ext?.t.id===t.id?"ff-selected":""}`}><img loading="lazy" src={`/api/templates/${t.id}/image`} alt="" />{t.name}</button>)}</div>
+                {sheet && <><p className="mt-5 mb-2 text-xs uppercase tracking-widest text-neutral-400">Template khusus · 8 foto</p><div className="ff-template-grid">{exts.filter(t=>t.slots.length===8 && t.name.toLowerCase().includes(search.toLowerCase())).map(t=><button key={t.id} onClick={()=>pickExt(t)} className={`ff-template-tile ${whole?.t.id===t.id?"ff-selected":""}`}><img loading="lazy" src={`/api/templates/${t.id}/image`} alt="" />{t.name}</button>)}</div>{!exts.some(t=>t.slots.length===8)&&<p className="text-sm text-neutral-400">Belum ada desain 8 foto. Tambahkan melalui admin.</p>}</>}
+                {ext && <p className="mt-3 text-xs text-neutral-300">{ext.t.slots.length} slot foto · {whole ? "Satu desain utuh" : "Template reguler"}</p>}
+                <button className={btn+" mt-3"} onClick={()=>setO(p=>({...defaults(p.tpl),text:p.text,date:p.date,use:p.use}))}>Reset penyesuaian</button>
                 {!ext && o.tpl === "custom" && <div className="mt-3 flex flex-wrap gap-2">{[2, 3, 4].map((k) => <button key={k} disabled={k > photos.length} onClick={() => set("use", k)} className={`${btn} !px-3 !py-1.5 ${o.use === k ? "!bg-violet-300 !text-neutral-950" : ""}`}>{k} foto</button>)}{(["v", "h"] as const).map((k) => <button key={k} onClick={() => set("or", k)} className={`${btn} !px-3 !py-1.5 ${o.or === k ? "!bg-violet-300 !text-neutral-950" : ""}`}>{k === "v" ? "Vertikal" : "Horizontal"}</button>)}</div>}
                 <label className="mt-4 block text-sm text-neutral-400">Filter
                   <select className="mt-1 w-full rounded-lg border border-white/15 bg-neutral-900 p-2 text-white" value={o.filter} onChange={(e) => set("filter", e.target.value)}>{[["none", "Normal"], ["bw", "Hitam putih"], ["sepia", "Sepia"], ["vivid", "Vivid"], ["soft", "Soft"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
@@ -267,7 +269,7 @@ export default function Photobooth() {
               <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
                 <b>Hasil akhir</b>
                 <div className="mt-3 flex gap-2">{[[1, "Standar 1x"], [2, "Tinggi 2x"], [3, "Maks 3x"]].map(([k, l]) => <button key={k} onClick={() => setRes(+k)} className={`${btn} !px-3 ${res === k ? "!bg-violet-300 !text-neutral-950" : ""}`}>{l}</button>)}</div>
-                {sheet && <p className="mt-3 rounded-lg bg-white/5 p-3 text-xs text-neutral-300">Satu lembar 4R berisi 2 strip berbeda. Cetak di kertas 4x6 inch (portrait), lalu potong di tengah, di antara dua tanda kecil di tepi atas dan bawah.</p>}
+                {sheet && !whole && <p className="mt-3 rounded-lg bg-white/5 p-3 text-xs text-neutral-300">Satu lembar 4R berisi 2 strip berbeda. Cetak di kertas 4x6 inch (portrait), lalu potong di tengah, di antara dua tanda kecil di tepi atas dan bawah.</p>}
                 <div className="mt-4 grid grid-cols-2 gap-2"><button className={pri} onClick={() => download("png")}>Download PNG</button><button className={pri} onClick={() => download("jpg")}>Download JPG</button><button className={btn} onClick={() => { if (sheet) { setPaper("4x6"); setLand(false); } setPrintOpen(true); }}>Print Photo</button><button className={btn} disabled={qrBusy || !online} onClick={makeQR}>{qrBusy ? "Mengunggah…" : online ? "QR Code" : "QR (butuh internet)"}</button></div>
                 <div className="mt-3 flex gap-2"><button className={btn} disabled={gifBusy} onClick={()=>gif(false)}>GIF</button><button className={btn} disabled={gifBusy} onClick={()=>gif(true)}>Boomerang GIF</button></div>{qr && <div className="mt-5 text-center"><p className="text-sm text-neutral-300">Scan untuk membuka dan mengunduh foto</p>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={qr.img} alt="QR Code" className="mx-auto my-3 w-52 rounded-xl bg-white p-2" /><a href={qr.url} target="_blank" className="break-all text-xs text-violet-300 underline">{qr.url}</a><p className="mt-2 text-xs text-neutral-400">Dihapus otomatis setelah 24 jam.</p></div>}
                 <div className="mt-5 flex gap-2"><button className={btn} onClick={() => next("edit")}>Kembali edit</button><button className={btn} disabled={gifBusy||qrBusy} onClick={() => next("thanks")}>Selesai</button></div>

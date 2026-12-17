@@ -6,17 +6,17 @@ const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
 const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
 export const redis = url && token ? new Redis({ url, token }) : null;
 
-export type Settings = { ocrEnabled: boolean; paymentEnabled: boolean; singleEnabled: boolean; price: number; price8: number; theme: string; countdown: number };
+export type Settings = { paymentEnabled: boolean; singleEnabled: boolean; price: number; price8: number; theme: string; countdown: number };
 export type TplMeta = { id: string; name: string; url: string; w: number; h: number; slots: number[][]; enabled: boolean; createdAt: number };
 
-const envSettings = (): Settings => ({ ocrEnabled: false, singleEnabled: true, paymentEnabled: process.env.NEXT_PUBLIC_PAYMENT_ENABLED === "true", price: Number(process.env.NEXT_PUBLIC_PRICE || 0), price8: Number(process.env.NEXT_PUBLIC_PRICE8 || 0), theme: "default", countdown: 3 });
+const envSettings = (): Settings => ({ singleEnabled: true, paymentEnabled: process.env.NEXT_PUBLIC_PAYMENT_ENABLED === "true", price: Number(process.env.NEXT_PUBLIC_PRICE || 0), price8: Number(process.env.NEXT_PUBLIC_PRICE8 || 0), theme: "default", countdown: 3 });
 
 export async function getSettings(): Promise<Settings> {
   const d = envSettings();
   if (!redis) return d;
   try {
     const s = await redis.get<Partial<Settings>>("ff:settings");
-    return { ocrEnabled: s?.ocrEnabled === true, singleEnabled: s?.singleEnabled !== false || !(Number(s?.price8) > 0), paymentEnabled: typeof s?.paymentEnabled === "boolean" ? s.paymentEnabled : d.paymentEnabled, price: typeof s?.price === "number" ? s.price : d.price, price8: typeof s?.price8 === "number" ? s.price8 : d.price8, theme: isTheme(s?.theme) ? s.theme : d.theme, countdown: typeof s?.countdown === "number" && s.countdown >= 1 && s.countdown <= 10 ? Math.round(s.countdown) : d.countdown };
+    return { singleEnabled: s?.singleEnabled !== false || !(Number(s?.price8) > 0), paymentEnabled: typeof s?.paymentEnabled === "boolean" ? s.paymentEnabled : d.paymentEnabled, price: typeof s?.price === "number" ? s.price : d.price, price8: typeof s?.price8 === "number" ? s.price8 : d.price8, theme: isTheme(s?.theme) ? s.theme : d.theme, countdown: typeof s?.countdown === "number" && s.countdown >= 1 && s.countdown <= 10 ? Math.round(s.countdown) : d.countdown };
   } catch { return d; }
 }
 export async function setSettings(s: Settings) {
