@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { TPL, TplKey } from "@/lib/render";
 import { chromaKey, detectSlots, fit } from "@/lib/slots";
 import { SessionCard, ResetStats } from "@/components/SecurityCenter";
+import { Analytics, CameraTools, OfflineCenter } from "@/components/AdminExperience";
 import ProAdmin from "@/components/ProAdmin";
 import { proDefaults, normalizePro } from "@/lib/pro";
 import { THEMES } from "@/lib/themes";
@@ -87,8 +88,8 @@ export default function Admin() {
     <main className="ff-admin" data-admin-theme={pro.adminTheme}>
       <div className="ff-mobile-menu"><b>FlashFrame <small>Admin Studio</small></b><button className="ff-hamburger" aria-label={menuOpen?"Tutup menu":"Buka menu"} aria-expanded={menuOpen} aria-controls="ff-admin-drawer" onClick={()=>setMenuOpen(v=>!v)}><span/><span/><span/></button></div><button className={`ff-drawer-backdrop ${menuOpen?"is-open":""}`} aria-label="Tutup menu" tabIndex={menuOpen?0:-1} onClick={()=>setMenuOpen(false)}/><aside id="ff-admin-drawer" className={`ff-admin-side ${menuOpen?"ff-menu-open":""}`}><div className="ff-admin-brand">{pro.brandLogo?<img src={pro.brandLogo} alt="Logo FlashFrame" className="h-10 w-10 object-contain"/>:<span>FF</span>}<div>FlashFrame<small>ADMIN WORKSPACE</small></div></div><div className="ff-admin-profile"><span>A</span><div><b>Administrator</b><small>Cloud workspace</small></div></div><label className="ff-admin-theme">Tampilan<select value={pro.adminTheme} disabled={themeBusy} onChange={e=>changeAdminTheme(e.target.value)}><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></label>
       <div className="ff-nav-label">WORKSPACE</div><nav className="ff-admin-nav">{([ ["stat","Ringkasan"], ["analytics","Statistik"], ["tpl","Template"] ] as const).map(([k,l])=><button key={k} aria-current={tab===k?"page":undefined} onClick={()=>{setTab(k);setMenuOpen(false);}}><span className="ff-nav-icon">{menuIcons[k]}</span>{l}</button>)}</nav>
-      {([ ["OPERASIONAL",[["payment","Pembayaran"],["instagram","Instagram"],["camera","Kamera"],["kiosk","Kiosk & Sesi"]]],["PERSONALISASI",[["branding","Tema & Branding"],["sound","Suara & Animasi"]]],["SISTEM",[["history","Riwayat cloud"],["offline","Mode Offline"],["security","Keamanan"]]]] as [string,string[][]][]).map(([group,items])=><div className="ff-nav-group" key={group as string}><div className="ff-nav-label">{group as string}</div><nav className="ff-settings-nav" aria-label={group as string}>{(items as string[][]).map(([id,label])=><button key={id} aria-pressed={tab==="set"&&category===id} onClick={()=>{setTab("set");setCategory(id);setMenuOpen(false);}}><span className="ff-nav-icon">{menuIcons[id]}</span>{label}</button>)}</nav></div>)}<div className="ff-admin-sidefoot"><a href="/" className={btn}>Buka photobooth</a><button className={btn} onClick={logout}>Keluar</button></div></aside><div className="ff-admin-content">      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div><h1 className="text-2xl font-extrabold">{tab === "stat" ? "Ringkasan dashboard" : tab === "analytics" ? "Statistik photobooth" : tab === "set" ? ({payment:"Pembayaran",instagram:"Instagram",camera:"Kamera",branding:"Tema & Branding",kiosk:"Kiosk & Sesi",sound:"Suara & Animasi",history:"Riwayat cloud",offline:"Mode Offline",security:"Keamanan"} as Record<string,string>)[category] : "Manajemen template"}</h1><p className="text-sm text-neutral-400">{new Intl.DateTimeFormat("id-ID",{dateStyle:"full",timeZone:"Asia/Jakarta"}).format(new Date())} · FlashFrame by Cineflamma</p></div>
+      {([ ["OPERASIONAL",[["payment","Pembayaran"],["instagram","Instagram"],["camera","Kamera"],["kiosk","Kiosk & Sesi"]]],["PERSONALISASI",[["branding","Tema & Branding"],["sound","Suara & Animasi"]]],["SISTEM",[["offline","Mode Offline"],["security","Keamanan"]]]] as [string,string[][]][]).map(([group,items])=><div className="ff-nav-group" key={group as string}><div className="ff-nav-label">{group as string}</div><nav className="ff-settings-nav" aria-label={group as string}>{(items as string[][]).map(([id,label])=><button key={id} aria-pressed={tab==="set"&&category===id} onClick={()=>{setTab("set");setCategory(id);setMenuOpen(false);}}><span className="ff-nav-icon">{menuIcons[id]}</span>{label}</button>)}</nav></div>)}<div className="ff-admin-sidefoot"><a href="/" className={btn}>Buka photobooth</a><button className={btn} onClick={logout}>Keluar</button></div></aside><div className="ff-admin-content">      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div><h1 className="text-2xl font-extrabold">{tab === "stat" ? "Ringkasan dashboard" : tab === "analytics" ? "Statistik photobooth" : tab === "set" ? ({payment:"Pembayaran",instagram:"Instagram",camera:"Kamera",branding:"Tema & Branding",kiosk:"Kiosk & Sesi",sound:"Suara & Animasi",offline:"Mode Offline",security:"Keamanan"} as Record<string,string>)[category] : "Manajemen template"}</h1><p className="text-sm text-neutral-400">{new Intl.DateTimeFormat("id-ID",{dateStyle:"full",timeZone:"Asia/Jakarta"}).format(new Date())} · FlashFrame by Cineflamma</p></div>
         <div className="flex gap-2"><a href="/" className={btn}>Lihat situs</a><button className={btn} onClick={logout}>Keluar</button></div>
       </header>
 
@@ -99,19 +100,10 @@ export default function Admin() {
           {tab === "stat" && <><div className="ff-admin-hero"><div className="ff-hero-copy"><span className="ff-hero-kicker">FLASHFRAME / CONTROL CENTER</span><h2>Selamat datang, Admin!</h2><p>Pendapatan tercatat hari ini</p><strong>{stats?.connected ? rp(Number(stats.days?.[0]?.revenue)||0) : "—"}</strong><p>{stats?.connected ? Number(stats.days?.[0]?.session)||0 : "—"} sesi foto hari ini · {cfg.paymentEnabled?"Pembayaran aktif":"Free Mode"}</p><div className="ff-hero-actions"><a href="/">Buka photobooth ↗</a><button onClick={()=>{setTab("set");setCategory("kiosk");}}>Atur kiosk</button></div></div><div className="ff-hero-chart"><span>Tren pendapatan · {days} hari</span>{stats?.connected && stats.days?.length ? <svg viewBox="0 0 320 100" role="img" aria-label="Grafik pendapatan harian"><path d="M0 95H320 M0 50H320" stroke="white" strokeOpacity=".22" fill="none"/><polyline points={[...stats.days].reverse().map((d,i,a)=>`${i*320/Math.max(1,a.length-1)},${95-85*Math.max(0,Number(d.revenue)||0)/Math.max(1,...a.map(v=>Number(v.revenue)||0))}`).join(" ")} fill="none" stroke="white" strokeWidth="3" strokeLinejoin="round"/></svg>:<p>Data belum tersedia</p>}<small>{stats?.connected?"Statistik dari Redis":"Menunggu data server"}</small></div></div>
           <div className="ff-admin-quick"><div><b>Pengaturan booth</b><p>Kelola pengalaman pengunjung dari satu tempat.</p></div><div>{[["branding","Tema"],["payment","Pembayaran"],["camera","Kamera"],["instagram","Instagram"]].map(([id,label])=><button key={id} onClick={()=>{setTab("set");setCategory(id);}}><span>{menuIcons[id]}</span>{label}</button>)}</div></div>
           </>}<div className="flex gap-2">{[7, 30].map((d) => <button key={d} onClick={() => setDays(d)} className={`${btn} ${days === d ? "!bg-violet-300 !text-neutral-950" : ""}`}>{d} hari</button>)}</div>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {tab === "stat" && <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {[["Sesi foto", sum("session")], ["Pendapatan", rp(sum("revenue"))], ["Bayar QRIS", sum("qris")], ["Bayar tunai", sum("tunai")], ["Paket 2 strip", sum("double")], ["Download PNG", sum("png")], ["Download JPG", sum("jpg")], ["Cetak", sum("print")], ["QR dibuat", sum("qr")]].map(([l, v]) => <div key={l} className={card+" ff-stat-card"}><span className="ff-stat-icon">{l==="Pendapatan"?"Rp":l==="Cetak"?"▤":l==="Sesi foto"?"◉":"▧"}</span><p className="text-xs text-neutral-400">{l}</p><p className="mt-2 text-2xl font-extrabold">{stats?.connected?v:"—"}</p></div>)}
-          </div>
-          {tab === "analytics" && <><div className={card}><b>Tren pendapatan harian (WIB)</b><div className="ff-analytics-bars">{[...(stats?.days||[])].reverse().map(d=><div key={d.date}><span>{d.date.slice(5)}</span><i style={{width:`${100*Math.max(0,Number(d.revenue)||0)/Math.max(1,...(stats?.days||[]).map(x=>Number(x.revenue)||0))}%`}}/><strong>{rp(Number(d.revenue)||0)}</strong></div>)}</div></div><div className={card + " overflow-x-auto"}>
-            <b>Per hari (WIB)</b>
-            <table className="mt-3 w-full min-w-[520px] text-left text-sm"><thead className="text-neutral-400"><tr>{["Tanggal", "Sesi", "QRIS", "Tunai", "Pendapatan", "PNG", "JPG", "Cetak", "QR"].map((h) => <th key={h} className="py-1 pr-3 font-medium">{h}</th>)}</tr></thead>
-              <tbody>{(stats?.days || []).map((d) => <tr key={d.date} className="border-t border-white/10"><td className="py-1.5 pr-3">{d.date}</td>{["session", "qris", "tunai"].map((k) => <td key={k} className="pr-3">{Number(d[k]) || 0}</td>)}<td className="pr-3">{rp(Number(d.revenue) || 0)}</td>{["png", "jpg", "print", "qr"].map((k) => <td key={k} className="pr-3">{Number(d[k]) || 0}</td>)}</tr>)}</tbody></table>
-          </div>
-          <div className={card}>
-            <b>Template terpopuler (jumlah ekspor, semua waktu)</b>
-            <ul className="mt-3 space-y-1.5 text-sm">{Object.entries(stats?.tpl || {}).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, v]) => <li key={k} className="flex justify-between border-t border-white/10 pt-1.5"><span>{nameOf(k)}</span><span className="text-neutral-300">{v}</span></li>)}</ul>
-            {!Object.keys(stats?.tpl || {}).length && <p className="mt-2 text-sm text-neutral-400">Belum ada data.</p>}
-          </div>
+          </div>}
+          {tab === "analytics" && <><Analytics rows={stats?.days||[]} templates={stats?.tpl||{}} nameOf={nameOf} connected={!!stats?.connected}/>
           <ResetStats onReset={load}/>
           </>}
         </section>
@@ -142,6 +134,7 @@ export default function Admin() {
           <div className="mt-3 flex flex-wrap gap-2">{[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <button key={n} onClick={() => saveCfg({ ...cfg, countdown: n })} className={`${btn} !px-3.5 ${cfg.countdown === n ? "!border-transparent !bg-violet-300 !text-neutral-950" : ""}`}>{n}</button>)}</div>
         </section>
       )}
+      {tab === "set" && category === "camera" && <CameraTools countdown={cfg.countdown}/>}
       {tab === "set" && category === "branding" && (
         <section className={card + " ff-enter mt-5"}>
           <b>Tema website</b>
@@ -160,7 +153,7 @@ export default function Admin() {
           {category === "payment" && <><QrisCard onMsg={toast} /><PinCard onMsg={toast} /></>}
         </div>
       )}
-      {tab === "set" && category === "offline" && <section className={card + " mt-5"}><b>Persiapan offline</b><p className="mt-2 text-sm">Buka booth saat online, muat template dan QR Instagram, lalu uji satu sesi tanpa internet. Salinan cache pengaturan tersedia pada browser yang sama.</p></section>}
+      {tab === "set" && category === "offline" && <OfflineCenter/>}
       {tab === "tpl" && (
         <section className="ff-enter mt-6 space-y-5">
           <Uploader onSaved={() => { toast("Template ditambahkan."); load(); }} onError={toast} />
@@ -325,7 +318,7 @@ function InstagramCard({ onMsg }: { onMsg: (m: string) => void }) {
   const refresh = async () => setCfg(await api("/api/admin/instagram"));
   useEffect(() => { refresh().catch(() => {}); }, []);
   const run = async (init: RequestInit) => { setBusy(true); try { await api("/api/admin/instagram", init); await refresh(); setFile(null); onMsg("Instagram diperbarui."); } catch (e) { onMsg((e as Error).message); } finally { setBusy(false); } };
-  return <section className={card}>
+  return <><section className={card}>
     <b>Follow Instagram sebelum foto</b>
     <p className="mt-2 text-sm text-neutral-400">Konfirmasi mandiri tanpa PIN. Tidak memverifikasi follow secara otomatis.</p>
     {cfg?.v ? <img src={`/api/instagram?v=${cfg.v}`} alt="Preview QR Instagram" className="my-4 w-40 rounded-xl bg-white p-2" /> : <p className="my-4 text-sm text-neutral-400">Belum ada QR Instagram.</p>}
@@ -333,7 +326,7 @@ function InstagramCard({ onMsg }: { onMsg: (m: string) => void }) {
     <button className={pri + " mt-3"} disabled={!file || busy} onClick={() => { if (!file) return; const fd = new FormData(); fd.append("file", file); run({ method: "POST", body: fd }); }}>Upload QR PNG</button>
     <label className="mt-5 flex items-center gap-3"><input type="checkbox" checked={!!cfg?.enabled} disabled={!cfg?.v || busy} onChange={e => run({ method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: e.target.checked }) })} /> Wajib follow Instagram</label>
     <p className="mt-2 text-xs text-neutral-400">Maksimal 1 MB. Nonaktifkan pembayaran untuk sesi tanpa PIN. Muat ulang photobooth setelah mengubah pengaturan.</p>
-  </section>;
+  </section><section className="ff51-panel"><h3>Preview pengunjung</h3><small>{cfg?.enabled ? "Aktif sebelum sesi foto" : "Nonaktif — preview saja"}</small><div className="ff51-ig"><strong>Follow Instagram</strong><p>Scan QR dengan kamera HP, lalu konfirmasi untuk melanjutkan.</p>{cfg?.v ? <img src={`/api/instagram?v=${cfg.v}`} alt="QR pengunjung"/> : <p>Upload QR terlebih dahulu.</p>}<span className="ff51-button">Saya sudah follow</span></div><small>Konfirmasi mandiri, bukan verifikasi otomatis oleh Instagram.</small></section></>;
 }
 
 function PasswordCard({onSaved}:{onSaved:()=>void}) {
