@@ -187,7 +187,7 @@ export default function Photobooth() {
     <>
       <header className={`sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-white/10 bg-neutral-950/70 px-5 py-3 backdrop-blur ${pro.kiosk && view === "home" ? "hidden" : ""}`}>
         <button disabled={busy} onClick={() => next("home")} className="flex items-center gap-2.5 text-left" aria-label="FlashFrame by Cineflamma">
-          <svg width="34" height="34" viewBox="0 0 34 34"><rect width="34" height="34" rx="9" style={{ fill: "var(--color-violet-300)" }} /><path d="M19.5 5 9 19h7l-2 10 11-15h-7z" style={{ fill: "var(--color-neutral-950)" }} /></svg>
+          {pro.brandLogo ? <img src={pro.brandLogo} alt="Logo FlashFrame" className="h-10 w-10 object-contain"/> : <svg width="34" height="34" viewBox="0 0 34 34"><rect width="34" height="34" rx="9" style={{ fill: "var(--color-violet-300)" }} /><path d="M19.5 5 9 19h7l-2 10 11-15h-7z" style={{ fill: "var(--color-neutral-950)" }} /></svg>}
           <span><b className="block text-lg font-extrabold leading-none tracking-tight">FlashFrame</b><small className="mt-1 block text-[11px] tracking-widest text-neutral-400">by Cineflamma</small></span>
         </button>
         {online && <span className="text-xs text-green-300">Online</span>}{!online && <span className="rounded-full border border-amber-300/40 px-3 py-1 text-xs text-amber-200">Offline{pending ? ` · ${pending} menunggu sinkron` : ""}</span>}
