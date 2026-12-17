@@ -224,8 +224,8 @@ export default function Photobooth() {
         {view === "pay" && <PaymentGate prices={{ single: cfg.price, double: cfg.price8, singleEnabled: cfg.singleEnabled }} qrisSrc={cfg.qrisV ? `/api/qris?v=${cfg.qrisV}` : "/qris.png"} onPaid={(_, p) => { setN(p === "double" ? 8 : 4); setPreviewPhoto(null);setPhotos([]); next("cap"); }} onBack={() => next("home")} />}
 
         {view === "cap" && (
-          <section ref={captureArea} className="ff-capture"><div className="ff-client-sectionhead"><div><small>01 / CAPTURE</small><h2>Siap berpose?</h2></div><span>{photos.length} dari {n} foto</span></div>
-            <div>
+          <section ref={captureArea} className="ff-capture ff-immersive">
+            <div className="ff-immersive-stage">
               <div className="ff-camera relative overflow-hidden rounded-2xl border border-white/10 bg-black">
                 <video ref={vid} style={{filter}} playsInline muted className="h-full w-full object-contain" />
                 {previewPhoto!==null && photos[previewPhoto] && <div className="absolute inset-0 bg-black"><ThumbCanvas src={photos[previewPhoto]} contain /></div>}
@@ -236,22 +236,22 @@ export default function Photobooth() {
                 {flash && <div className="ff-shutter pointer-events-none absolute inset-0 z-30 bg-white" />}
                 {!camReady && previewPhoto===null && <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-neutral-300">{camErr || <span className="ff-loading">Menyiapkan kamera. Izinkan akses kamera di dialog browser.</span>}{camErr && <button className={pri} onClick={() => openCam()}>Coba lagi</button>}</div>}
               </div>
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2">
+              <div className="ff-immersive-toolbar">
+                <div className="ff-immersive-options">
                   {!PAY_ON && [3, 4, 8].map((k) => <button key={k} disabled={busy} className={`${btn} ${n === k ? "!border-transparent !bg-violet-300 !text-neutral-950" : ""}`} onClick={() => { setPreviewPhoto(null); setN(k); setPhotos((p) => p.slice(0, k)); }}>{k === 8 ? "8 foto (2 strip)" : `${k} foto`}</button>)}
                   {PAY_ON && <span className="rounded-xl border border-white/15 px-4 py-2.5 text-sm text-neutral-300">{sheet ? "Paket 2 strip (8 foto)" : "Paket 1 strip (4 foto)"}</span>}
                   <select aria-label="Filter kamera" disabled={busy} value={filter} onChange={e=>setFilter(e.target.value)} className="rounded-xl bg-neutral-900 p-3">{[["none","Original"],["grayscale(1)","B&W"],["sepia(.65)","Vintage"],["saturate(1.4)","Vivid"],["sepia(.2) saturate(1.2)","Warm"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>{cams.length > 0 && <select value={device} disabled={busy} aria-label="Pilih kamera" className="rounded-xl border border-white/15 bg-neutral-900 px-3 py-2.5" onChange={(e) => openCam(e.target.value)}>{cams.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Kamera ${i + 1}`}</option>)}</select>}
                 </div>
-                <button className={pri} disabled={busy || ((previewPhoto!==null || photos.length<n)&&!camReady)} onClick={primaryCapture}>{busy?"Taking photo…":previewPhoto!==null?"Capture":photos.length>=n?"Continue →":"Capture"}</button>
+                <button className={`${pri} ff-immersive-shutter ${!busy&&previewPhoto===null&&photos.length>=n?"is-continue":""}`} disabled={busy || ((previewPhoto!==null || photos.length<n)&&!camReady)} onClick={primaryCapture}><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">{!busy&&previewPhoto===null&&photos.length>=n?<path d="M5 12h14m-6-6 6 6-6 6"/>:<><rect x="3" y="6" width="18" height="15" rx="3"/><path d="m8 6 2-3h4l2 3"/><circle cx="12" cy="13" r="4"/></>}</svg><span>{busy?"Taking photo…":previewPhoto!==null?"Retake":photos.length>=n?"Continue":"Capture"}</span></button>
+                <button className={`${btn} ff-immersive-reset`} disabled={busy || !photos.length} onClick={()=>{setPreviewPhoto(null);setPhotos([]);}}>Retake semua</button>
               </div>
             </div>
-            <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
-              <b>Hasil foto ({photos.length}/{n})</b>
+            <div className="ff-immersive-gallery">
+              <div className="ff-immersive-gallery-label"><b>Hasil foto ({photos.length}/{n})</b><span>{previewPhoto!==null?`Preview foto ${previewPhoto+1} · Retake untuk mengganti`:"Klik foto untuk preview / retake"}</span></div>
               <div className="ff-photo-row mt-3">
                 {Array.from({ length: n }, (_, i) => <button key={i} type="button" disabled={busy||!photos[i]} aria-label={`Preview foto ${i+1}`} aria-pressed={previewPhoto===i} onClick={()=>setPreviewPhoto(previewPhoto===i?null:i)} className={`ff-photo-thumb relative aspect-video overflow-hidden rounded-lg border bg-white/5 ${previewPhoto===i?'border-violet-300 ring-2 ring-violet-300':'border-dashed border-white/20'}`}>{photos[i] && <ThumbCanvas src={photos[i]} />}<span className="absolute bottom-1 left-1 rounded bg-black/70 px-2 text-xs">Foto {i+1}</span></button>)}
               </div>
-              <p className="my-4 text-sm text-neutral-400">Foto diproses di perangkat Anda sampai Anda memilih QR Code.</p>
-              <p className="mb-3 text-sm">{previewPhoto!==null?`Tekan Capture untuk mengambil ulang foto ${previewPhoto+1}. Foto lain tidak berubah.`:"Klik hasil foto untuk melihat preview dan mengambil ulang. Tekan Continue setelah semua foto siap."}</p><button className={btn} disabled={busy || !photos.length} onClick={()=>{setPreviewPhoto(null);setPhotos([]);}}>Retake semua</button>
+
             </div>
           </section>
         )}

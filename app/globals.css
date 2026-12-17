@@ -168,3 +168,21 @@ body:has(.ff-admin-root){background:#f5f4fa}
 html:is([data-theme="christmas"],[data-theme="evergreen"],[data-theme="winter"],[data-theme="cozy"]) .ff-client-main .ff-home:not(.ff-kiosk-home){padding-top:clamp(110px,15vw,190px)}
 @media(max-width:800px){.ff-client-studio{grid-template-columns:minmax(0,1fr)}.ff-client-studio>div{position:relative;top:auto}.ff-client-header{gap:10px}.ff-client-header nav{order:3;width:100%;justify-content:center}.ff-client-main .ff-home:not(.ff-kiosk-home){padding-inline:18px}.ff-client-collection{padding:14px}.ff-client-sectionhead>span{white-space:normal;text-align:right}.ff-client-capture .ff-camera+div>button{width:100%}.ff-client-main .ff-client-thanks h1{font-size:36px}}
 @media print{.ff-client-header,.ff-client-main,.ff-client-footer{display:none!important}}
+
+/* V5.3.1 — viewport-sized capture workspace, with an uncropped camera. */
+body:has(.ff-immersive){overflow:hidden;height:100dvh;display:flex;flex-direction:column}
+body:has(.ff-immersive) .ff-snow,body:has(.ff-immersive) .ff-client-footer{display:none}
+body:has(.ff-immersive) .ff-client-header{flex:none;min-height:0;padding:8px 16px;flex-wrap:nowrap}
+body:has(.ff-immersive) .ff-client-header nav{width:auto;order:0;padding:2px}
+.ff-client-main.ff-client-capture{flex:1;min-height:0;height:0;padding:0;overflow:hidden}
+.ff-client-capture .ff-immersive{height:100%;display:flex;flex-direction:column;gap:0;background:#101014;color:#fff;overflow:hidden}
+.ff-immersive-stage{display:contents}
+.ff-client-capture .ff-immersive .ff-camera{flex:1;min-height:0;height:auto;width:100%;border:0;border-radius:0;box-shadow:none;order:0}
+.ff-client-capture .ff-immersive .ff-immersive-toolbar{order:2;flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;padding:8px 14px max(8px,env(safe-area-inset-bottom));margin:0;border:0;border-radius:0;background:#25252c}
+.ff-immersive-options{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}.ff-immersive-options select{max-width:100%;min-width:0;font-size:12px;padding:7px}.ff-immersive-options button,.ff-immersive-reset{font-size:12px;padding:7px 10px}.ff-immersive-reset{justify-self:end}
+.ff-client-capture .ff-immersive-toolbar>button.ff-immersive-shutter{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:64px;width:64px;height:64px;min-height:64px;padding:4px;border-radius:50%;background:#d82e43;color:white;border:3px solid #ffffffb0;box-shadow:0 0 0 3px #ffffff20;font-size:10px;line-height:1.1}.ff-client-capture .ff-immersive-toolbar>button.is-continue{background:#7653d4}.ff-immersive-shutter:disabled{opacity:.5}
+.ff-client-capture .ff-immersive-toolbar>button.ff-immersive-reset{min-width:0;width:auto;min-height:36px}
+.ff-immersive-gallery{order:1;flex:none;padding:5px 12px;background:#19191e;min-width:0}.ff-immersive-gallery-label{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#d0cfd8}.ff-immersive-gallery-label span{color:#aaa9b5}.ff-client-capture .ff-immersive .ff-photo-row{margin:3px 0 0;gap:6px;padding:3px;justify-content:safe center}.ff-client-capture .ff-immersive .ff-photo-thumb{flex:0 0 auto;width:clamp(64px,10vw,124px);height:clamp(38px,8dvh,76px);max-width:none;min-height:0;border-radius:5px}
+.ff-client-capture .ff-immersive:fullscreen{height:100dvh;padding:0;overflow:hidden}
+@media(max-width:700px){.ff-client-capture .ff-immersive .ff-immersive-toolbar{grid-template-columns:1fr auto;gap:6px;padding:6px 8px max(6px,env(safe-area-inset-bottom))}.ff-immersive-options{grid-column:1/-1;flex-wrap:nowrap;overflow-x:auto}.ff-immersive-options>*{flex-shrink:0}.ff-client-capture .ff-immersive-toolbar>button.ff-immersive-shutter{justify-self:end;width:54px;height:54px;min-width:54px;min-height:54px}.ff-immersive-reset{justify-self:start}.ff-immersive-gallery-label span{font-size:10px}body:has(.ff-immersive) .ff-client-header{padding:6px 8px}body:has(.ff-immersive) .ff-client-header nav{font-size:10px}}
+@media(max-height:420px){.ff-immersive-gallery-label span{display:none}.ff-client-capture .ff-immersive .ff-photo-thumb{height:30px}.ff-client-capture .ff-immersive-toolbar>button.ff-immersive-shutter{height:44px;width:44px;min-height:44px;min-width:44px}.ff-immersive-shutter svg{width:16px;height:16px}}
