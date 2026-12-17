@@ -151,7 +151,7 @@ export default function Admin() {
             {!tpls.length && <p className="mt-2 text-sm text-neutral-400">Belum ada template dari Canva.</p>}
             <ul className="mt-3 space-y-2">{tpls.map((t) => (
               <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2">
-                <span>{t.name} <span className="text-xs text-neutral-400">· {t.slots.length === 8 ? "Khusus 8 foto" : "Reguler"} · {t.slots.length} jendela · {t.w}x{t.h}px</span></span>
+                <span>{t.name} <span className="text-xs text-neutral-400">· {(t.slots.length > 4 || t.h/t.w<2.2) ? "Khusus 4R" : "Reguler"} · {t.slots.length} jendela · {t.w}x{t.h}px</span></span>
                 <span className="flex gap-2">
                   <button className={btn} onClick={() => api("/api/admin/templates", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: t.id, enabled: !t.enabled }) }).then(load).catch((e) => toast(e.message))}>{t.enabled ? "Nonaktifkan" : "Aktifkan"}</button>
                   <button className={btn} onClick={() => confirm(`Hapus template "${t.name}"?`) && api(`/api/admin/templates?id=${t.id}`, { method: "DELETE" }).then(load).catch((e) => toast(e.message))}>Hapus</button>
@@ -216,9 +216,9 @@ function Uploader({ onSaved, onError }: { onSaved: () => void; onError: (m: stri
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={useKey} onChange={(e) => setUseKey(e.target.checked)} /> Jendela berwarna solid (hapus warna ini)</label>
             {useKey && <div className="mt-3 flex items-center gap-3 text-sm text-neutral-400">Warna <input type="color" value={key} onChange={(e) => setKey(e.target.value)} className="h-8 w-11 rounded border border-white/15 bg-transparent" /> Toleransi <input type="range" min={10} max={160} value={tol} onChange={(e) => setTol(+e.target.value)} className="accent-violet-300" /> {tol}</div>}
             <p className={`mt-3 text-sm ${out && out.slots.length ? "text-emerald-300" : "text-amber-200"}`}>{out ? (out.slots.length ? `${out.slots.length} jendela foto terdeteksi (angka biru di pratinjau).` : "Belum ada jendela terdeteksi. Cek warna dan toleransi.") : "Memproses…"}</p>
-            {out && Math.abs(out.c.height / out.c.width - (out.slots.length===8?1.5:3)) > 0.05 && <p className="mt-1 text-xs text-amber-200">Rasio gambar {(out.c.height / out.c.width).toFixed(2)} : 1. Ukuran ideal {out.slots.length===8 ? "1200 x 1800 px (4R utuh)" : "1200 x 3600 px (strip)"}.</p>}
+            {out && Math.abs(out.c.height / out.c.width - (out.slots.length>4?1.5:3)) > 0.05 && <p className="mt-1 text-xs text-amber-200">Rasio gambar {(out.c.height / out.c.width).toFixed(2)} : 1. Ukuran ideal {out.slots.length>4 ? "1200 x 1800 px (4R utuh)" : "1200 x 3600 px (strip)"}.</p>}
             <label className="mt-4 block text-sm text-neutral-400">Nama template<input className={input + " mt-1"} maxLength={40} value={name} onChange={(e) => setName(e.target.value)} /></label>
-            <button className={pri + " mt-4"} disabled={busy || !out || ![1,2,3,4,8].includes(out.slots.length) || !name.trim()} onClick={save}>{busy ? "Menyimpan…" : "Simpan template"}</button>
+            <button className={pri + " mt-4"} disabled={busy || !out || (out.slots.length<1 || out.slots.length>8) || !name.trim()} onClick={save}>{busy ? "Menyimpan…" : "Simpan template"}</button>
           </div>
         </div>
       )}

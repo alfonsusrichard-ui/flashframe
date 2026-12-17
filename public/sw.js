@@ -1,5 +1,5 @@
 /* FlashFrame service worker: lets the photobooth start and run without internet after one online visit. */
-const V = "ff-v2", STATIC = V + "-static", PAGES = V + "-pages", DATA = V + "-data";
+const V = "ff-v44", STATIC = V + "-static", PAGES = V + "-pages", DATA = V + "-data";
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(PAGES).then((c) => c.add("/")).catch(() => {}));
