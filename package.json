@@ -1,6 +1,6 @@
 {
-  "name": "alfonstore",
-  "version": "3.5.0",
+  "name": "flashframe",
+  "version": "1.0.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -8,17 +8,20 @@
     "start": "next start"
   },
   "dependencies": {
-    "@simplewebauthn/browser": "13.3.0",
-    "@simplewebauthn/server": "13.3.0",
-    "bcryptjs": "2.4.3",
-    "jose": "5.9.3",
-    "next": "^14.2.35",
-    "postgres": "3.4.4",
-    "react": "18.3.1",
-    "react-dom": "18.3.1",
-    "web-push": "^3.6.7"
+    "@upstash/redis": "^1.41.1",
+    "@vercel/blob": "^2.9.0",
+    "next": "^15.1.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
   },
-  "engines": {
-    "node": ">=20"
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.0.0",
+    "@types/node": "^22.0.0",
+    "@types/qrcode": "^1.5.5",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.6.0"
   }
 }

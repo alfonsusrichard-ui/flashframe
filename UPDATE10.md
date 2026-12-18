@@ -1,2 +1,0 @@
-# Update 10 (draft)
-Run schema_v8.sql in Neon before deploying. Back up database first. Existing orders do not earn retroactive points. Points: 1 per Rp10,000 net paid, Rp100 redemption per point, minimum remaining payment Rp1,000. Pending orders reserve points; failed/expired/cancelled release them. Do not deploy loyalty to production before testing late payment callbacks and admin status reversals: these can invalidate released or previously earned points. No live database or payment tests performed. Admin loyalty configuration and separate ledger UI not implemented.

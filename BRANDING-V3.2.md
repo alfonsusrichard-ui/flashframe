@@ -1,2 +1,0 @@
-# Branding V3.2
-Base: Admin PWA V3.1. No SQL migration: existing settings/media tables. Admin > Branding & Promo. Upload logo and favicon separately. Favicon is converted to transparent square PNG at 192 and 512 pixels. Dynamic manifests keep separate app IDs. Existing installed icons may require reinstall. Offline static screen, PDF invoices and email templates retain text branding. No build or live browser test performed.

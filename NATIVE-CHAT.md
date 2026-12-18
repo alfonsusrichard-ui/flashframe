@@ -1,5 +1,0 @@
-# Native Chat — initial release
-Base: alfonstore-auth-ui-fix.zip (12.8 partial). Does not implement other 12.8/12.9 modules.
-Run schema_chat.sql in a Neon preview branch before deploying. Existing AUTH_SECRET and DATABASE_URL are required. No new service or environment variable. Customer /chat requires login; admin /admin/chat uses existing admin authentication. Tawk widget removed from storefront; old setting retained in database. WhatsApp contact elsewhere and payment notifications remain unchanged.
-Includes text messages, read receipts, unread counts in admin inbox, search by customer name, quick replies, closing/reopening threads, pagination and adaptive polling (3 seconds visible, 60 seconds hidden). No attachments, typing presence, operating hours, push notifications, order attachment, rating, or support ticket integration yet. No claim of real-time WebSockets. Existing chat messages from Tawk are not imported.
-Test with two customer accounts and admin: verify isolation, sending, read receipts, closing, reopening, rate limits, mobile layout, offline recovery. Do not send passwords or OTP. Build and live database not tested here.

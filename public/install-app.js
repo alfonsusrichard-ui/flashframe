@@ -1,1 +1,0 @@
-window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.alfInstallPrompt=e;window.dispatchEvent(new Event('alf-install-change'));});window.addEventListener('appinstalled',function(){window.alfInstallPrompt=null;window.alfInstalled=true;window.dispatchEvent(new Event('alf-install-change'));});
