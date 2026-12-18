@@ -1,0 +1,2 @@
+# Update 12.4
+Based on 12.3. No SQL migration. Route skeletons for account and home; CSS motion; local browser preference in Akun Saya > Pengaturan and mobile menu. Reduced motion overrides animation; banner autoplay pauses. Skeletons reflect actual route loading, not artificial delays. No new dependencies. Build and browser testing still required. Check account, catalog, checkout, menu, modal, PWA and motion preference after reload.

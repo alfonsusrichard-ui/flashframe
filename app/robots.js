@@ -1,0 +1,1 @@
+export default function robots(){return {rules:{userAgent:'*',allow:'/',disallow:['/admin','/api','/akun']},sitemap:'https://alfonstore.web.id/sitemap.xml'};}

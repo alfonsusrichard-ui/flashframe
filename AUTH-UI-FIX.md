@@ -1,0 +1,1 @@
+Guest login/register redesign based on 12.8 partial. Settings collapsed by default. No database or authentication API changes. Full 12.8 features remain incomplete. Browser/build not tested.

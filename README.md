@@ -1,21 +1,34 @@
-# FlashFrame by Cineflamma
+# AlfonStore (Next.js + Midtrans + Postgres)
 
-Next.js 15 + TypeScript + Tailwind 4. Camera via MediaDevices, composition via Canvas, QR via `qrcode`.
+Belum pernah dijalankan di mesin pembuat (tanpa akses internet) — uji di Sandbox sebelum dipakai.
 
-## Run
-```bash
-npm install
-cp .env.example .env.local
-npm run dev        # http://localhost:3000 (camera works on localhost)
+## 1. Database (Neon, gratis)
+Buat project di neon.tech → salin connection string → jalankan isi `schema.sql` di SQL Editor.
+
+## 2. Password admin
 ```
-Camera needs HTTPS in production. Phones can only open QR links if `NEXT_PUBLIC_BASE_URL` (or the deployed origin) is reachable from the phone.
+npm install
+node -e "console.log(require('bcryptjs').hashSync('PASSWORD_KAMU',10))"
+```
+Salin hasilnya ke `ADMIN_PASSWORD_HASH`. Buat `AUTH_SECRET`: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
 
-## QR backend and 24h deletion
-- `POST /api/upload` validates PNG/JPG by magic bytes (max 15 MB), stores it under an unguessable 16-char ID, returns `/d/<id>`.
-- `/d/<id>` is the download page; `/api/photo/<id>` serves the file (`?dl=1` forces download), `no-store`, `noindex`.
-- Storage: Vercel Blob when `BLOB_READ_WRITE_TOKEN` is set, otherwise `./.data` (dev only).
-- Expiry is enforced three ways: reads reject files older than 24h and delete them, uploads trigger a purge, and `vercel.json` runs `/api/cleanup` hourly (set `CRON_SECRET`).
+## 3. Jalankan lokal
+Salin `.env.example` → `.env.local`, isi nilainya (di `.env.local` tulis hash dengan tanda kutip tunggal agar karakter `$` aman), lalu `npm run dev`.
+Admin: http://localhost:3000/admin
 
-## Deploy
-`vercel deploy`, then add a Blob store and the env vars above. Not included yet: rate limiting on `/api/upload`.
-# flashframe
+## 4. Deploy Vercel
+Push ke GitHub → Import di Vercel → isi semua variabel dari `.env.example` di Settings → Environment Variables.
+
+## 5. Midtrans
+Dashboard Midtrans (Sandbox) → Settings → Configuration → **Payment Notification URL**:
+`https://DOMAIN-KAMU/api/midtrans/notify`
+Pengujian: pilih produk → Bayar → gunakan simulator Sandbox. Status pesanan di /admin berubah ke `paid` otomatis.
+Setelah akun disetujui: ganti ke key Production dan set `NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION=true`.
+
+## Keamanan
+- /admin dan /api/admin dijaga middleware + cek sesi (cookie httpOnly, 8 jam).
+- Harga dihitung di server dari database; webhook diverifikasi signature + nominal.
+- Belum ada pembatasan percobaan login (rate limit); tambahkan (mis. Vercel WAF / Upstash) sebelum produksi.
+
+## Update V3.5
+Untuk update dari V3.4, ikuti [SECURITY-V3.5.md](SECURITY-V3.5.md) dan jalankan `schema_security_v3.5.sql` sebelum deploy. Opsi remember pelanggan, timeout server, dan passkey menggantikan sesi JWT lama.

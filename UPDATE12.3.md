@@ -1,0 +1,2 @@
+# Update 12.3 — Customer Dashboard
+Based on 12.1, not 12.2. No SQL migration. Updated Account.js, account page, scoped CSS and wishlist deep link. Voucher center only lists WELCOME and FLASH campaigns, subject to checkout validation; private codes are not exposed. Orders/history retain the existing 100-row limit. Notifications are recent order statuses, not push. No live database, browser or production build testing performed. Deploy preview first.

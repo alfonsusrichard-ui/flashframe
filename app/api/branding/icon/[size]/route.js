@@ -1,0 +1,3 @@
+import {sql} from '@/lib/db';
+export const dynamic='force-dynamic';
+export async function GET(req,{params}){if(!['192','512'].includes(params.size))return new Response('Not found',{status:404});const [s]=await sql`select value from settings where key='favicon'`;const id=params.size==='512'?s?.value?.large:s?.value?.id;if(!id)return Response.redirect(new URL(`/${params.size==='512'?'icon-512':'icon-192'}.png`,req.url));const [m]=await sql`select mime,data from media where id=${id}`;if(!m)return new Response('Not found',{status:404});return new Response(Buffer.from(m.data,'base64'),{headers:{'Content-Type':m.mime,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});}

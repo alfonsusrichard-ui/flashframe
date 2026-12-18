@@ -1,0 +1,1 @@
+import {sql} from '@/lib/db'; export const dynamic='force-dynamic'; export default async function sitemap(){const p=await sql`select id from products where available=true`;return [{url:'https://alfonstore.web.id'},...p.map(x=>({url:'https://alfonstore.web.id/produk/'+x.id}))];}
